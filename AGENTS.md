@@ -99,8 +99,16 @@
 
 ### 1.6 分支保护（GitHub 设置）
 
-`main` 开启保护：Require a pull request before merging（批准人数可为 0）、
-Do not allow force pushes、Do not allow deletions。CI 就绪后勾选 Require status checks。
+`main` 通过 GitHub **Rulesets** 保护（规则集名：`main分支保护`），当前规则：
+
+- Require a pull request before merging（批准人数 0，可自行合并）
+- Block force pushes（non-fast-forward）
+- Restrict deletions
+- 允许的合并方式：merge / squash / rebase；规范仍统一用 `--merge`（1.2.5）
+
+检查方式：`gh api repos/<owner>/<repo>/rules/branches/main`。
+注意：classic branch protection 的 `/branches/main/protection` 会返回 404，属正常，
+本项目没有使用 classic protection。CI 就绪后在规则集中加 Require status checks。
 
 仓库设置（Settings → General → Pull Requests）：开启 **Automatically delete head branches**，
 PR 合并后自动删除远端头分支，避免已合并的 feature 分支堆积。

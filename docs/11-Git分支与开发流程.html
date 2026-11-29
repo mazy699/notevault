@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>个人项目的 Git 流程（精简版）· 一条主干 + 按需冻结</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --line: #e3e6ef; --text: #1f2430; --muted: #6b7280;
+    --accent: #4f6ef7; --accent-soft: #eef1ff; --ok: #12855f; --ok-soft: #e6f6ef;
+    --warn: #b45309; --warn-soft: #fdf3e3; --bad: #b42318; --bad-soft: #fdecea;
+    --mono: Consolas, "Cascadia Mono", "SFMono-Regular", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10131a; --card: #171c26; --line: #2a3140; --text: #e6e9f2; --muted: #98a1b3;
+      --accent: #7b93ff; --accent-soft: #1c2440; --ok: #3ecf8e; --ok-soft: #132a20;
+      --warn: #f0a44b; --warn-soft: #2c2213; --bad: #f4736a; --bad-soft: #2e1614;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.78 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 24px 72px; }
+  h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .3px; }
+  h2 { font-size: 20px; margin: 44px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+  h2 .no { color: var(--accent); margin-right: 8px; font-family: var(--mono); }
+  h3 { font-size: 16.5px; margin: 26px 0 10px; }
+  h4 { font-size: 14.5px; margin: 16px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 24px; }
+  li { margin: 5px 0; }
+  code {
+    font-family: var(--mono); font-size: 13px;
+    background: var(--accent-soft); color: var(--accent);
+    padding: 1px 6px; border-radius: 5px; word-break: break-all;
+  }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--line); }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; line-height: 1.9; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 20px; margin: 14px 0;
+  }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .tl { border-left: 4px solid var(--accent); }
+  .ok-box { border-left: 4px solid var(--ok); }
+  .warn-box { border-left: 4px solid var(--warn); }
+  .bad-box { border-left: 4px solid var(--bad); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 600; }
+  th.nowrap, td.nowrap { white-space: nowrap; }
+  .chip {
+    display: inline-block; padding: 1px 10px; border-radius: 999px;
+    color: #fff; font-size: 12px; font-weight: 600; letter-spacing: .3px; white-space: nowrap;
+  }
+  .chip.main { background: #4f6ef7; } .chip.rel { background: #b45309; }
+  .chip.feat { background: #0f9d8f; } .chip.tag { background: #12855f; }
+  .tag { display: inline-block; padding: 0 8px; border-radius: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
+  pre {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; overflow-x: auto; font-family: var(--mono);
+    font-size: 12.5px; line-height: 1.65; margin: 10px 0;
+  }
+  pre code { background: none; color: var(--text); padding: 0; font-size: inherit; }
+  pre .c { color: var(--muted); }
+  .graph { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 14px 0 6px; }
+  .graph .axis { stroke: var(--line); stroke-width: 2; fill: none; }
+  .graph .fg { stroke: var(--accent); stroke-width: 2; fill: none; }
+  .graph .fr { stroke: var(--warn); stroke-width: 2; fill: none; }
+  .graph .dot { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+  .graph .dot.fill { fill: var(--accent); }
+  .graph .dot.warn { stroke: var(--warn); }
+  .graph .dot.warnfill { fill: var(--warn); stroke: var(--warn); }
+  .graph .lbl { fill: var(--text); font: 600 12.5px var(--mono); }
+  .graph .note { fill: var(--muted); font: 11.5px var(--mono); }
+  .graph .tagbg { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1; }
+  .graph .tagtx { fill: var(--ok); font: 700 11px var(--mono); }
+  .legend { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+  .legend .k { color: var(--text); font-weight: 600; }
+  .flow-row { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .flow-label { flex: 0 0 64px; display: flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .flow .node {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 13px; flex: 1 1 130px; min-width: 130px;
+  }
+  .flow .node b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+  .flow .node span { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .flow .node.rel { border-color: var(--warn); }
+  .flow .arr { display: flex; align-items: center; color: var(--accent); font-size: 18px; font-weight: 700; }
+  .check { list-style: none; padding-left: 4px; }
+  .check li { margin: 7px 0; }
+  .check li::before { content: "☐ "; color: var(--accent); font-weight: 700; }
+  .footnote { color: var(--muted); font-size: 12.5px; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 30px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>个人项目的 Git 流程（精简版）</h1>
+<div class="meta">
+  <b>模型</b>：一条主干 + 短命分支 + 门禁 + tag + 按需冻结&nbsp;·&nbsp;
+  <b>适用</b>：NoteVault 及其他个人项目&nbsp;·&nbsp;
+  <b>日期</b>：2026-11-29&nbsp;·&nbsp;
+  <b>关联</b>：<code>AGENTS.md</code> §1
+</div>
+
+<div class="card tl">
+  <h3>一页结论</h3>
+  <ul>
+    <li><b>只有一条长命分支：main。</b>它随时可发布，所有 tag 都从它出。</li>
+    <li><b>改动走短命分支：</b><span class="chip feat">feature/*</span> / <span class="chip feat">fix/*</span>，1~3 天，PR 合并后立即删除。</li>
+    <li><b>发布只打 tag，不建分支。</b>只有“发布昂贵”（安装包验证、商店审核、停机迁移）时，才切 ≤ 2 周的 <span class="chip rel">release/X.Y</span> 做冻结。</li>
+    <li><b>不建 dev、不建 test 分支、不建常驻 release、不做回流。</b>这些是多人 + 多环境的协调成本，单人拿不到收益。</li>
+    <li><b>质量来自 4 道门禁，不来自分支层数。</b>门禁不过就不合并，这一点比任何分支模型都重要。</li>
+    <li><b>PR 只是提交审阅，不是合并授权。</b>创建 PR 后必须停下；<b>合并、打 tag、发布 Release 都由你确认后执行</b>，Agent 不得自动合并或开启 auto-merge。</li>
+    <li><b>合并即删分支：</b>远端由 GitHub 自动删除（Automatically delete head branches），本地由 Agent 清理；已合并的 feature 分支不保留。</li>
+  </ul>
+</div>
+
+<h2><span class="no">01</span>推荐模型：分支长什么样</h2>
+
+<svg class="graph" viewBox="0 0 880 300" role="img" aria-label="推荐分支拓扑：main、短命 feature、按需 release">
+  <!-- 唯一的常驻车道 -->
+  <line class="axis" x1="105" y1="50" x2="860" y2="50"/>
+  <!-- 三条短命 feature：各自成 U 形，合并即删 -->
+  <path class="fg" d="M150 50 C150 85 150 105 150 140 L230 140 C230 105 230 85 230 50"/>
+  <path class="fg" d="M300 50 C300 85 300 105 300 140 L380 140 C380 105 380 85 380 50"/>
+  <path class="fg" d="M470 50 C470 85 470 105 470 140 L550 140 C550 105 550 85 550 50"/>
+  <!-- 冻结期才存在的 release 分支 -->
+  <path class="fr" d="M600 50 C600 130 600 180 600 235 L790 235 C790 180 790 130 790 50"/>
+  <!-- main 提交 -->
+  <circle class="dot fill" cx="105" cy="50" r="4.5"/>
+  <circle class="dot" cx="150" cy="50" r="4.5"/>
+  <circle class="dot" cx="230" cy="50" r="4.5"/>
+  <circle class="dot" cx="300" cy="50" r="4.5"/>
+  <circle class="dot" cx="380" cy="50" r="4.5"/>
+  <circle class="dot" cx="470" cy="50" r="4.5"/>
+  <circle class="dot" cx="550" cy="50" r="4.5"/>
+  <circle class="dot" cx="600" cy="50" r="4.5"/>
+  <circle class="dot" cx="790" cy="50" r="4.5"/>
+  <circle class="dot fill" cx="850" cy="50" r="4.5"/>
+  <!-- feature 提交 -->
+  <circle class="dot" cx="150" cy="140" r="4.5"/>
+  <circle class="dot fill" cx="190" cy="140" r="4.5"/>
+  <circle class="dot" cx="230" cy="140" r="4.5"/>
+  <circle class="dot" cx="300" cy="140" r="4.5"/>
+  <circle class="dot" cx="380" cy="140" r="4.5"/>
+  <circle class="dot" cx="470" cy="140" r="4.5"/>
+  <circle class="dot fill" cx="510" cy="140" r="4.5"/>
+  <circle class="dot" cx="550" cy="140" r="4.5"/>
+  <!-- release 提交 -->
+  <circle class="dot warn" cx="600" cy="235" r="4.5"/>
+  <circle class="dot warn" cx="650" cy="235" r="4.5"/>
+  <circle class="dot warn" cx="720" cy="235" r="4.5"/>
+  <circle class="dot warnfill" cx="790" cy="235" r="4.5"/>
+  <!-- 车道名 -->
+  <text class="lbl" x="10" y="54">main</text>
+  <text class="lbl" x="10" y="144">feature</text>
+  <text class="lbl" x="10" y="239">release</text>
+  <!-- 注释 -->
+  <text class="note" x="160" y="180">≤ 3 天，合并即删</text>
+  <text class="note" x="612" y="120">需要冻结才切</text>
+  <text class="note" x="608" y="258">release/v1.5.0（≤ 2 周，只收修复）</text>
+  <!-- tag 标注 -->
+  <line class="axis" x1="550" y1="42" x2="550" y2="50"/>
+  <rect class="tagbg" x="512" y="24" width="62" height="18" rx="5"/>
+  <text class="tagtx" x="520" y="37">v1.4.0</text>
+  <line class="axis" x1="790" y1="42" x2="790" y2="50"/>
+  <rect class="tagbg" x="752" y="24" width="62" height="18" rx="5"/>
+  <text class="tagtx" x="760" y="37">v1.5.0</text>
+</svg>
+<p class="legend"><span class="k">读法</span>：日常只有 main 一条线；feature 从 main 拉出、合回 main、立即删除。只有需要冻结时，才从 main 切 <code>release/X.Y</code>，只收修复；冻结期的修复分支从 <b>release/X.Y</b> 拉出并合回它（唯一例外），验证完整体合回 main、在 <b>main 上</b>打 tag、删除分支。</p>
+
+<table>
+  <tr>
+    <th class="nowrap">分支</th>
+    <th class="nowrap">从哪来</th>
+    <th class="nowrap">合到哪</th>
+    <th class="nowrap">寿命</th>
+    <th>规则</th>
+  </tr>
+  <tr>
+    <td><code>main</code></td>
+    <td>—</td>
+    <td>—</td>
+    <td>永久</td>
+    <td>随时可发布；只接受 PR；禁强推；tag 只打在这里</td>
+  </tr>
+  <tr>
+    <td><code>feature/&lt;主题&gt;</code></td>
+    <td>main</td>
+    <td>main</td>
+    <td>≤ 3 天</td>
+    <td>新功能；合并后立即删除</td>
+  </tr>
+  <tr>
+    <td><code>fix/&lt;主题&gt;</code></td>
+    <td>main（冻结期 release/X.Y）</td>
+    <td>main（冻结期 release/X.Y）</td>
+    <td>≤ 1 天</td>
+    <td>普通修复；冻结期修 release；紧急修复也不等窗口</td>
+  </tr>
+  <tr>
+    <td><code>docs/&lt;主题&gt;</code></td>
+    <td>main</td>
+    <td>main</td>
+    <td>≤ 3 天</td>
+    <td>文档 / AGENTS.md / 分析稿，同样走 PR</td>
+  </tr>
+  <tr>
+    <td><code>chore/release-vX.Y.Z</code></td>
+    <td>main</td>
+    <td>main</td>
+    <td>≤ 1 天</td>
+    <td>版本号 + 发布说明，合并后打 tag</td>
+  </tr>
+  <tr>
+    <td><code>release/X.Y</code></td>
+    <td>main</td>
+    <td>main</td>
+    <td>≤ 2 周</td>
+    <td>仅冻结期；只收修复；验证完合回 main 并删除</td>
+  </tr>
+</table>
+
+<h2><span class="no">02</span>一次改动怎么走</h2>
+
+<div class="flow">
+  <div class="flow-row">
+    <div class="flow-label">日常</div>
+    <div class="node"><b>1 选任务</b><span>Issue / 想法，范围尽量小</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>2 切分支</b><span>从 main 拉 feature/* 或 fix/*</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>3 开发 + 自检</b><span>小步提交，每天 rebase main</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>4 过门禁</b><span>见第 03 节，全绿才继续</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>5 PR → 确认 → 合并</b><span>交付链接与门禁结果，等用户确认</span></div>
+  </div>
+  <div class="flow-row">
+    <div class="flow-label">发布</div>
+    <div class="node"><b>到窗口</b><span>周五，或攒够一批</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>版本号 PR</b><span><code>chore/release-vX.Y.Z</code>，确认后合并</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>全量门禁 + 构建</b><span>安装冒烟 + checksums</span></div>
+    <div class="arr">→</div>
+    <div class="node"><b>确认后打 tag</b><span>再 <code>gh release</code></span></div>
+  </div>
+  <div class="flow-row">
+    <div class="flow-label">冻结</div>
+    <div class="node rel"><b>发布昂贵？</b><span>安装包验证 / 审核 / 迁移</span></div>
+    <div class="arr">→</div>
+    <div class="node rel"><b>切 release/X.Y</b><span>fix 从它拉、合回它</span></div>
+    <div class="arr">→</div>
+    <div class="node rel"><b>只收修复 + 验证</b><span>安装 / 杀软 / 双端回归</span></div>
+    <div class="arr">→</div>
+    <div class="node rel"><b>确认后合回 main</b><span>再全量门禁 + 构建</span></div>
+    <div class="arr">→</div>
+    <div class="node rel"><b>tag + 删 release</b><span>tag 是最后一步</span></div>
+  </div>
+</div>
+<p class="legend"><span class="k">注意</span>：三条链路共用同一个出口——<b>tag 永远打在 main 上</b>。release 分支只是临时验证区，不是发布基准。</p>
+
+<div class="card warn-box">
+  <p><b>人工闸门：</b>PR 创建后必须停下。合并、打 tag、发布 Release 都必须由你确认后执行；Agent 不得自动合并，也不得开启 GitHub Auto-merge。门禁全绿也不等于获得合并授权。</p>
+  <p class="footnote">合并后远端头分支由 GitHub 自动删除（仓库已开启 Automatically delete head branches），本地分支由 Agent 用 <code>git fetch --prune</code> 清理。</p>
+</div>
+
+<h2><span class="no">03</span>校验：什么时候跑什么</h2>
+
+<table>
+  <tr>
+    <th style="width:240px">门禁</th>
+    <th style="width:200px">什么时候跑</th>
+    <th>不过的后果</th>
+  </tr>
+  <tr>
+    <td><code>npx tsc --noEmit</code></td>
+    <td>代码改动时（每个 PR）</td>
+    <td>类型错误进主干，后续改动被拖累</td>
+  </tr>
+  <tr>
+    <td><code>npx vitest run</code></td>
+    <td>代码改动时（每个 PR）</td>
+    <td>功能回归，且往往在发布前才暴露</td>
+  </tr>
+  <tr>
+    <td><code>cargo run -- --smoke</code>（34 项）</td>
+    <td>改 Rust / 宿主 / 命令契约</td>
+    <td>桌面端启动或命令不可用；Web 端发现不了</td>
+  </tr>
+  <tr>
+    <td><code>cargo test --lib</code></td>
+    <td>改 Rust 逻辑</td>
+    <td>Rust 单测回归</td>
+  </tr>
+  <tr>
+    <td>命令契约三处登记</td>
+    <td>新增 / 修改命令</td>
+    <td><code>shared/types.ts</code>、<code>src/api/client.ts</code>、双宿主路由不同步，一端能用一端不能</td>
+  </tr>
+  <tr>
+    <td>双宿主 + 深浅主题目检</td>
+    <td>改 UI</td>
+    <td>另一宿主或另一主题下样式坏掉</td>
+  </tr>
+  <tr>
+    <td><code>npx tauri build</code> + 安装冒烟</td>
+    <td>发布前</td>
+    <td>用户装完打不开，或被杀软直接删掉</td>
+  </tr>
+</table>
+
+<div class="card warn-box">
+  <p><b>关键点：</b>门禁是质量的唯一来源。分支拓扑不产生质量，只决定“错误什么时候被发现”。<b>建议补一个最小 CI</b>（仓库目前没有 <code>.github/workflows</code>），让每个 PR 自动跑 <code>tsc</code> + <code>vitest</code>；Rust 冒烟留在本地或 Windows runner。人（和代理）都会忘记跑门禁，CI 不会。</p>
+  <p class="footnote">完整门禁清单见 <code>AGENTS.md</code> §1、§4。</p>
+</div>
+
+<h2><span class="no">04</span>发布：两种模式</h2>
+
+<div class="cols">
+  <div class="card">
+    <h4>常规发布（默认）</h4>
+    <ol>
+      <li><code>chore/release-vX.Y.Z</code> 从 main 拉出</li>
+      <li>改版本号 + 写发布说明</li>
+      <li>PR → 用户确认 → 合并 main</li>
+      <li>全量门禁 + 构建 + 安装冒烟 + checksums</li>
+      <li>用户确认 → 在 main 打 tag → <code>gh release</code></li>
+    </ol>
+    <p class="footnote">没有 release 分支，多数版本走这条。先验证后打 tag，tag 是最后一步。版本号涉及 3 个配置、双宿主 <code>__ping</code> 与 2 个 lock 文件。</p>
+  </div>
+  <div class="card">
+    <h4>冻结发布（按需）</h4>
+    <ol>
+      <li>从 main 切 <code>release/X.Y</code></li>
+      <li>修复分支从 release 拉、合回 release</li>
+      <li>逐项验证：安装 / 杀软 / 双端回归</li>
+      <li>用户确认 → 合回 main → 全量门禁 + 构建</li>
+      <li>用户确认 → 在 <b>main</b> 打 tag → 发布</li>
+      <li>删除 release 分支</li>
+    </ol>
+    <p class="footnote">适用于桌面安装包验收、杀软误报、大版本上线。</p>
+  </div>
+</div>
+
+<h2><span class="no">05</span>为什么不加 dev 分支</h2>
+
+<div class="cols">
+  <div class="card bad-box">
+    <h4>三条成本</h4>
+    <ul>
+      <li><b>合并两次</b>：feature → dev → main，冲突要解两遍</li>
+      <li><b>双线漂移</b>：main 停着等发布，dev 一路向前；紧急修复要落两个点</li>
+      <li><b>发布基准含糊</b>：tag 到底指向哪条线？查问题永远要多问一句</li>
+    </ul>
+  </div>
+  <div class="card ok-box">
+    <h4>什么时候才需要</h4>
+    <ul>
+      <li>第二个人加入，且需要一个非生产的共享集成点</li>
+      <li>main 自动部署生产，需要 staging 挡在前面</li>
+      <li>同时长期维护两个已发布版本</li>
+      <li>有外部验收或应用商店审核冻结</li>
+    </ul>
+    <p class="footnote">满足两条以上再考虑；优先用有退出条件的分支（release/X、next），而不是常驻 dev。</p>
+  </div>
+</div>
+
+<h2><span class="no">06</span>从公司流程借什么、丢什么</h2>
+
+<div class="cols">
+  <div class="card ok-box">
+    <h4>借这 5 样（纪律）</h4>
+    <ul>
+      <li><b>main 单一事实源</b>：所有发布都从 main 出</li>
+      <li><b>PR 检查点</b>：自己合并也走 PR，同时挡住 AI 直推</li>
+      <li><b>发布冻结</b>：改成按需、≤ 2 周、只收修复</li>
+      <li><b>固定节奏</b>：保留窗口，去掉每周分支</li>
+      <li><b>紧急通道</b>：fix 从 main 拉，立刻发 patch</li>
+    </ul>
+  </div>
+  <div class="card bad-box">
+    <h4>丢这 5 样（多人税）</h4>
+    <ul>
+      <li><b>dev 分支</b>：没有第二个集成点</li>
+      <li><b>test 分支</b>：没有共享测试环境，用门禁替代</li>
+      <li><b>项目级常驻 release</b>：项目只有你，集成点就是 main</li>
+      <li><b>每周 release 分支</b>：窗口是时间规则，不是分支</li>
+      <li><b>回流下发</b>：分支短命，每日 rebase 即可</li>
+    </ul>
+  </div>
+</div>
+
+<h2><span class="no">07</span>其他个人项目抄到哪一档</h2>
+
+<p>只看三个事实：<b>有没有第二个人、有没有真实多环境、发布是否昂贵</b>。</p>
+
+<table>
+  <tr>
+    <th style="width:100px">档位</th>
+    <th>典型项目</th>
+    <th>分支模型</th>
+    <th>冻结</th>
+  </tr>
+  <tr>
+    <td><b>A 轻量</b></td>
+    <td>脚本、小工具</td>
+    <td>只有 main；发版打 tag</td>
+    <td>不需要</td>
+  </tr>
+  <tr>
+    <td><b>B 标准</b><br><span class="footnote">NoteVault</span></td>
+    <td>单人长期维护的本地 / 桌面应用</td>
+    <td>main + 短命 feature/fix + PR + 门禁 + tag</td>
+    <td>按需 <code>release/X.Y</code></td>
+  </tr>
+  <tr>
+    <td><b>C 有线上环境</b></td>
+    <td>个人 Web / API</td>
+    <td>main + PR + 预览部署或 staging + tag 上线</td>
+    <td>rc tag 或短命 release</td>
+  </tr>
+  <tr>
+    <td><b>D 可能多人</b></td>
+    <td>开源 / 有外部贡献者</td>
+    <td>main + PR + 短命分支 + 按需 release/X</td>
+    <td>按需</td>
+  </tr>
+</table>
+
+<h2><span class="no">08</span>总结</h2>
+
+<div class="card tl">
+  <p><b>推荐模型：</b>一条 <code>main</code> 永远可发布；所有改动走 1~3 天的短命分支，过门禁、走 PR、合并即删；发布只在 main 打 tag；只有发布昂贵时才切 ≤ 2 周的 <code>release/X.Y</code> 做冻结。<b>不建 dev、不建 test、不建常驻 release、不做回流。</b></p>
+  <p><b>发布顺序：</b>先全量验证与构建，再打 tag；tag 是最后一步，构建失败不打 tag。</p>
+  <p><b>一句话：</b>分支越少越好，寿命越短越好，质量交给门禁，发布交给 tag，合并即删分支。</p>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h4>马上做（10 分钟）</h4>
+    <ul class="check">
+      <li>确认不引入 dev 分支</li>
+      <li>删掉已合并的本地 / 远端分支</li>
+      <li>给 main 开分支保护（要求 PR、禁强推）</li>
+      <li>把分支寿命表补进 AGENTS.md</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>本周做（1~2 小时）</h4>
+    <ul class="check">
+      <li>加最小 CI（tsc + vitest）</li>
+      <li>定发布窗口（建议周五）</li>
+      <li>写下 <code>release/X.Y</code> 的启用条件</li>
+      <li>下一版完整走一遍：分支 → PR → tag → Release</li>
+    </ul>
+  </div>
+</div>
+
+<p class="footnote" style="margin-top:26px">其他项目按第 07 节选档；档位只在“多人 / 真环境 / 发布变贵”时升级。项目内的完整门禁与命令约定见 <code>AGENTS.md</code>。</p>
+
+</main>
+</body>
+</html>

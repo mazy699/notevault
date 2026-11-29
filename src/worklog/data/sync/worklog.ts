@@ -95,10 +95,11 @@ export async function fetchIssueWorklogs(
       if (mapped) out.push(mapped);
     }
     total = Number(data.total ?? out.length);
-    if (batch.length === 0 || startAt + batch.length >= total) break;
+    if (batch.length === 0 || startAt + batch.length >= total) return out;
     startAt += batch.length;
   }
-  return out;
+  // 超过分页上限时抛错，调用方会跳过该 issue 的对账，避免误删未拉到的镜像
+  throw new Error(`worklog 超过 ${MAX_PAGES * PAGE_SIZE} 条，已跳过该 issue 的工时同步`);
 }
 
 /**

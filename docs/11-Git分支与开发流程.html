@@ -123,6 +123,7 @@
     <li><b>发布只打 tag，不建分支。</b>只有“发布昂贵”（安装包验证、商店审核、停机迁移）时，才切 ≤ 2 周的 <span class="chip rel">release/X.Y</span> 做冻结。</li>
     <li><b>不建 dev、不建 test 分支、不建常驻 release、不做回流。</b>这些是多人 + 多环境的协调成本，单人拿不到收益。</li>
     <li><b>质量来自 4 道门禁，不来自分支层数。</b>门禁不过就不合并，这一点比任何分支模型都重要。</li>
+    <li><b>PR 只是提交审阅，不是合并授权。</b>创建 PR 后必须停下；<b>合并、打 tag、发布 Release 都由你确认后执行</b>，Agent 不得自动合并或开启 auto-merge。</li>
   </ul>
 </div>
 
@@ -245,7 +246,7 @@
     <div class="arr">→</div>
     <div class="node"><b>4 过门禁</b><span>见第 03 节，全绿才继续</span></div>
     <div class="arr">→</div>
-    <div class="node"><b>5 PR + 合并</b><span>自审 diff，<code>--merge</code>，合并后删分支</span></div>
+    <div class="node"><b>5 PR → 确认 → 合并</b><span>交付链接与门禁结果，等用户确认</span></div>
   </div>
   <div class="flow-row">
     <div class="flow-label">发布</div>
@@ -271,6 +272,10 @@
   </div>
 </div>
 <p class="legend"><span class="k">注意</span>：三条链路共用同一个出口——<b>tag 永远打在 main 上</b>。release 分支只是临时验证区，不是发布基准。</p>
+
+<div class="card warn-box">
+  <p><b>人工闸门：</b>PR 创建后必须停下。合并、打 tag、发布 Release 都必须由你确认后执行；Agent 不得自动合并，也不得开启 GitHub Auto-merge。门禁全绿也不等于获得合并授权。</p>
+</div>
 
 <h2><span class="no">03</span>校验：什么时候跑什么</h2>
 
@@ -330,7 +335,7 @@
     <ol>
       <li><code>chore/release-vX.Y.Z</code> 从 main 拉出</li>
       <li>改版本号 + 写发布说明</li>
-      <li>PR → 合并 main</li>
+      <li>PR → 用户确认 → 合并 main</li>
       <li>在 main 打 tag 并推送</li>
       <li>构建产物 + checksums → <code>gh release</code></li>
     </ol>
@@ -341,7 +346,7 @@
     <ol>
       <li>从 main 切 <code>release/X.Y</code></li>
       <li>只收修复，逐项验证</li>
-      <li>验证通过后合回 main</li>
+      <li>验证通过 → 用户确认 → 合回 main</li>
       <li>在 <b>main</b> 打 tag、发布</li>
       <li>删除 release 分支</li>
     </ol>

@@ -34,7 +34,8 @@
 4. **每日同步**：`git fetch origin && git rebase origin/main`（替代回流下发）；
    仅限自己名下、未合并的短命分支；推送后用 `git push --force-with-lease`。
    禁止对 `main`、`release/X.Y` 或他人分支 rebase / 强推。
-5. **合并方式统一** `gh pr merge <PR号> --merge`，不混用 squash / rebase。
+5. **合并方式统一 squash**：`gh pr merge <PR号> --squash`，一个 PR 对应一个提交；
+   不混用 merge / rebase。
 6. **tag 只打在 `main` 上**，语义化 `vX.Y.Z`；已发布 tag 不得移动或删除。
 7. **合并即删分支**：远端由 GitHub 的 “Automatically delete head branches” 自动删除；
    本地在合并后删除并 `git fetch --prune`，分支列表应一眼看得懂。
@@ -51,7 +52,7 @@
 5. 推送并创建 PR：`gh pr create --base main --head <分支>`；
    说明中写清 **变更内容、验证结果、影响面**。
 6. **创建 PR 后停下**：交付 PR 链接、变更摘要、门禁结果与风险，等待用户确认；
-   用户明确确认后再 `gh pr merge <PR号> --merge`。Agent 不得自行合并（见 5.1）。
+   用户明确确认后再 `gh pr merge <PR号> --squash`。Agent 不得自行合并（见 5.1）。
 7. 合并后同步 main：`git switch main && git fetch origin && git merge --ff-only origin/main`
    （拒绝 fast-forward 说明本地 main 有分叉，停下排查，不要强推或 reset）；
    再删除本地特性分支并 `git fetch --prune`（远端头分支已由 GitHub 自动删除）。
@@ -99,8 +100,17 @@
 
 ### 1.6 分支保护（GitHub 设置）
 
-`main` 开启保护：Require a pull request before merging（批准人数可为 0）、
-Do not allow force pushes、Do not allow deletions。CI 就绪后勾选 Require status checks。
+`main` 通过 GitHub **Rulesets** 保护（规则集名：`main分支保护`），当前规则：
+
+- Require a pull request before merging（批准人数 0，可自行合并）
+- Block force pushes（non-fast-forward）
+- Restrict deletions
+- 允许的合并方式：merge / squash / rebase；规范统一用 `--squash`（1.2.5）。
+  建议在 Ruleset 中只保留 Squash，避免误用其他方式。
+
+检查方式：`gh api repos/<owner>/<repo>/rules/branches/main`。
+注意：classic branch protection 的 `/branches/main/protection` 会返回 404，属正常，
+本项目没有使用 classic protection。CI 就绪后在规则集中加 Require status checks。
 
 仓库设置（Settings → General → Pull Requests）：开启 **Automatically delete head branches**，
 PR 合并后自动删除远端头分支，避免已合并的 feature 分支堆积。

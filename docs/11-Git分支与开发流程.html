@@ -124,6 +124,7 @@
     <li><b>不建 dev、不建 test 分支、不建常驻 release、不做回流。</b>这些是多人 + 多环境的协调成本，单人拿不到收益。</li>
     <li><b>质量来自 4 道门禁，不来自分支层数。</b>门禁不过就不合并，这一点比任何分支模型都重要。</li>
     <li><b>PR 只是提交审阅，不是合并授权。</b>创建 PR 后必须停下；<b>合并、打 tag、发布 Release 都由你确认后执行</b>，Agent 不得自动合并或开启 auto-merge。</li>
+    <li><b>合并即删分支：</b>远端由 GitHub 自动删除（Automatically delete head branches），本地由 Agent 清理；已合并的 feature 分支不保留。</li>
   </ul>
 </div>
 
@@ -275,6 +276,7 @@
 
 <div class="card warn-box">
   <p><b>人工闸门：</b>PR 创建后必须停下。合并、打 tag、发布 Release 都必须由你确认后执行；Agent 不得自动合并，也不得开启 GitHub Auto-merge。门禁全绿也不等于获得合并授权。</p>
+  <p class="footnote">合并后远端头分支由 GitHub 自动删除（仓库已开启 Automatically delete head branches），本地分支由 Agent 用 <code>git fetch --prune</code> 清理。</p>
 </div>
 
 <h2><span class="no">03</span>校验：什么时候跑什么</h2>
@@ -443,7 +445,7 @@
 
 <div class="card tl">
   <p><b>推荐模型：</b>一条 <code>main</code> 永远可发布；所有改动走 1~3 天的短命分支，过门禁、走 PR、合并即删；发布只在 main 打 tag；只有发布昂贵时才切 ≤ 2 周的 <code>release/X.Y</code> 做冻结。<b>不建 dev、不建 test、不建常驻 release、不做回流。</b></p>
-  <p><b>一句话：</b>分支越少越好，寿命越短越好，质量交给门禁，发布交给 tag。</p>
+  <p><b>一句话：</b>分支越少越好，寿命越短越好，质量交给门禁，发布交给 tag，合并即删分支。</p>
 </div>
 
 <div class="cols">

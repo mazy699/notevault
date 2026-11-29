@@ -31,7 +31,8 @@
    只允许对自己的分支 `git push --force-with-lease`，禁止强推共享分支。
 5. **合并方式统一** `gh pr merge <PR号> --merge`，不混用 squash / rebase。
 6. **tag 只打在 `main` 上**，语义化 `vX.Y.Z`；已发布 tag 不得移动或删除。
-7. **合并即删分支**：本地与远端都删，分支列表应一眼看得懂。
+7. **合并即删分支**：远端由 GitHub 的 “Automatically delete head branches” 自动删除；
+   本地在合并后删除并 `git fetch --prune`，分支列表应一眼看得懂。
 8. **冻结必须有退出条件**：`release/X.Y` ≤ 2 周、只收修复，到期必须合并或废弃。
 9. **PR 创建后必须等待用户确认才能合并**：禁止自动合并，禁止 `--auto` / `--admin`，
    禁止开启 GitHub Auto-merge。合并权归用户（见 5.1）。
@@ -47,7 +48,8 @@
 6. **创建 PR 后停下**：交付 PR 链接、变更摘要、门禁结果与风险，等待用户确认；
    用户明确确认后再 `gh pr merge <PR号> --merge`。Agent 不得自行合并（见 5.1）。
 7. 合并后 `git switch main && git fetch origin && git reset --hard origin/main`
-   （先确认工作区没有未提交改动），再删除本地与远端特性分支。
+   （先确认工作区没有未提交改动），再删除本地特性分支并 `git fetch --prune`
+   （远端头分支已由 GitHub 在合并时自动删除）。
 
 ### 1.4 发布
 
@@ -78,6 +80,9 @@
 
 `main` 开启保护：Require a pull request before merging（批准人数可为 0）、
 Do not allow force pushes、Do not allow deletions。CI 就绪后勾选 Require status checks。
+
+仓库设置（Settings → General → Pull Requests）：开启 **Automatically delete head branches**，
+PR 合并后自动删除远端头分支，避免已合并的 feature 分支堆积。
 
 ## 2. 常用命令
 
@@ -160,6 +165,8 @@ checksums 校验。产物固定包含：portable exe、setup exe、WebView2Loade
 ### 5.2 分支与提交
 
 - 每个任务单独分支，不得直推 `main`，不得跨任务复用；合并后删除。
+- 用户合并 PR 后，Agent 可删除对应的本地分支并执行 `git fetch --prune`；
+  远端分支由 GitHub 自动删除，Agent 不得手动删除远端分支（见 5.1）。
 - 不得创建 `dev`、`test`、常驻 `release` 或每周 `release` 分支。
 - 只暂存与任务相关的文件，不要用 `git add -A` / `git add .` 扫入无关改动。
 - 提交信息使用 `type: 中文摘要`（`feat` / `fix` / `docs` / `chore` / `refactor` / `test`），

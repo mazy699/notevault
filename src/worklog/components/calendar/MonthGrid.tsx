@@ -101,7 +101,9 @@ export function MonthGrid({ overview }: { overview: MonthOverview }) {
                 })}
                 {shownPlans.map((chip) => {
                   const dimmed = hoverTaskId !== null && hoverTaskId !== chip.taskId;
-                  const color = taskTypeColor(taskTypes, chip.type);
+                  // 计划日期已过仍处于未完成状态：红色提示逾期
+                  const overdue = meta.date < today;
+                  const color = overdue ? "#ef4444" : taskTypeColor(taskTypes, chip.type);
                   return (
                     <div
                       key={`plan-${chip.taskId}`}
@@ -112,7 +114,7 @@ export function MonthGrid({ overview }: { overview: MonthOverview }) {
                         borderColor: color,
                         backgroundColor: rgba(color, theme === "dark" ? 0.12 : 0.04),
                       }}
-                      title={`计划：${chip.title}${chip.externalId ? `（${chip.externalId}）` : ""}`}
+                      title={`计划${overdue ? "（已逾期）" : ""}：${chip.title}${chip.externalId ? `（${chip.externalId}）` : ""}`}
                       onMouseEnter={() => setHover(chip.taskId)}
                       onMouseLeave={() => setHover(null)}
                       onClick={() => openTask(chip.taskId)}

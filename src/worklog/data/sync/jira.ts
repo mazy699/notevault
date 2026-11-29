@@ -70,8 +70,19 @@ export function mapPriority(name: string | undefined): TaskPriority {
 export function estimateDays(seconds: number | null | undefined): number | null {
   const s = Number(seconds ?? 0);
   if (!Number.isFinite(s) || s <= 0) return null;
-  const days = Math.round((s / (HOURS_PER_DAY * 3600)) * 2) / 2;
+  // 保留 0.1 天精度（半天以下仍按 0.5 天计）
+  const days = Math.round((s / (HOURS_PER_DAY * 3600)) * 10) / 10;
   return Math.min(100, Math.max(0.5, days));
+}
+
+/** Cloud（邮箱 + API Token）走 API 3 的 search/jql；自建 Server/DC 走 API 2 */
+export function apiVersionOf(cfg: JiraConfigView): 2 | 3 {
+  if (cfg.authType === "cloud") return 3;
+  try {
+    return /\.atlassian\.net$/i.test(new URL(cfg.baseUrl).hostname) ? 3 : 2;
+  } catch {
+    return 2;
+  }
 }
 
 /** Jira Cloud v3 的 description 是 ADF；这里做最小降级，保证导入后仍可读 */
@@ -174,10 +185,44 @@ export function httpMessage(status: number, body: string): string {
 
 async function searchAll(
   transport: JiraTransport,
+  cfg: JiraConfigView,
   jql: string,
   fields = FIELDS
 ): Promise<JiraIssue[]> {
   const out: JiraIssue[] = [];
+  const api = apiVersionOf(cfg);
+
+  // Cloud：POST /rest/api/3/search/jql，nextPageToken 翻页
+  if (api === 3) {
+    let nextPageToken: string | undefined;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const body: Record<string, unknown> = {
+        jql,
+        maxResults: PAGE_SIZE,
+        fields: fields.split(","),
+      };
+      if (nextPageToken) body.nextPageToken = nextPageToken;
+      const res = await transport.request({
+        path: "/rest/api/3/search/jql",
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (res.status !== 200) throw new Error(httpMessage(res.status, res.body));
+      let data: JiraSearchResponse;
+      try {
+        data = JSON.parse(res.body) as JiraSearchResponse;
+      } catch {
+        throw new Error("Jira 返回的不是合法 JSON");
+      }
+      const issues = data.issues ?? [];
+      out.push(...issues);
+      if (!data.nextPageToken || issues.length === 0) return out;
+      nextPageToken = data.nextPageToken;
+    }
+    throw new Error(`JQL 结果超过 ${MAX_PAGES * PAGE_SIZE} 条，请缩小 JQL 范围后重试`);
+  }
+
+  // Server/DC：GET /rest/api/2/search，startAt 翻页
   let startAt = 0;
   let total = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -219,7 +264,7 @@ export async function fetchIssues(
   const warnings: string[] = [];
   const byKey = new Map<string, JiraIssue>();
 
-  for (const issue of await searchAll(transport, withUpdated(cfg.jql, opts.since))) {
+  for (const issue of await searchAll(transport, cfg, withUpdated(cfg.jql, opts.since))) {
     if (issue.key) byKey.set(issue.key, issue);
   }
 
@@ -228,6 +273,7 @@ export async function fetchIssues(
       // Story 列表不按 updated 过滤：否则“Story 未变、子任务刚更新”的增量会被漏掉
       const stories = await searchAll(
         transport,
+        cfg,
         "assignee = currentUser() AND issuetype = Story ORDER BY updated ASC",
         "summary"
       );
@@ -235,7 +281,7 @@ export async function fetchIssues(
       for (let i = 0; i < keys.length; i += 50) {
         const batch = keys.slice(i, i + 50);
         const jql = withUpdated(`parent in (${batch.join(", ")})`, opts.since);
-        for (const issue of await searchAll(transport, jql)) {
+        for (const issue of await searchAll(transport, cfg, jql)) {
           if (issue.key && !byKey.has(issue.key)) byKey.set(issue.key, issue);
         }
       }
@@ -248,9 +294,12 @@ export async function fetchIssues(
   return { issues: [...byKey.values()], warnings };
 }
 
-export async function testConnection(transport: JiraTransport): Promise<JiraTestResult> {
+export async function testConnection(
+  transport: JiraTransport,
+  cfg: JiraConfigView
+): Promise<JiraTestResult> {
   try {
-    const res = await transport.request({ path: "/rest/api/2/myself" });
+    const res = await transport.request({ path: `/rest/api/${apiVersionOf(cfg)}/myself` });
     if (res.status === 200) {
       let user = "";
       try {

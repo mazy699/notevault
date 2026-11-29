@@ -647,6 +647,10 @@ const routes: Record<string, (payload: Record<string, unknown>) => unknown> = {
       throw new Error("仅允许访问 Jira REST 路径（/rest/api/…）");
     }
     const method = String(p.method ?? "GET").toUpperCase();
+    // 只读代理：仅允许 GET；Cloud v3 搜索是唯一允许的 POST
+    if (method !== "GET" && !(method === "POST" && reqPath === "/rest/api/3/search/jql")) {
+      throw new Error("Jira 代理为只读：仅允许 GET，Cloud 搜索仅允许 POST /rest/api/3/search/jql");
+    }
     const headers: Record<string, string> = { Accept: "application/json" };
     headers.Authorization =
       cfg.authType === "cloud"

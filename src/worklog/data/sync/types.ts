@@ -43,6 +43,8 @@ export interface JiraSearchResponse {
   maxResults?: number;
   total?: number;
   issues?: JiraIssue[];
+  /** Cloud v3 search/jql 分页令牌 */
+  nextPageToken?: string;
   errorMessages?: string[];
   errors?: Record<string, string>;
 }

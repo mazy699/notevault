@@ -9,6 +9,7 @@ import type { Chip, DayMeta, MonthOverview, TaskRow, WeekMatrix } from "../types
  * 1. 本周有工作条目的任务（必收）
  * 2. 状态为 待开始/进行中/搁置 且期望时间窗与本周有交集
  * 3. 进行中且最近 21 天内有条目（避免周视图遗漏正在推进、但本周尚未动工的任务）
+ * 4. 外部来源已标记“源缺失”且没有任何本地记录的任务不进入矩阵，避免 JQL 变化后大量失效任务占据周视图
  */
 export function weekMatrix(db: Database, dateStr: string): WeekMatrix {
   const monday = weekMonday(dateStr);
@@ -26,12 +27,16 @@ export function weekMatrix(db: Database, dateStr: string): WeekMatrix {
      LEFT JOIN work_entry e ON e.task_id = t.id AND e.entry_date IN (${placeholders})
      WHERE e.id IS NOT NULL
         OR (t.status IN ('todo','in_progress','on_hold')
+            AND (t.external_missing = 0
+                 OR EXISTS (SELECT 1 FROM work_entry wm WHERE wm.task_id = t.id))
             AND t.window_start IS NOT NULL AND t.window_end IS NOT NULL
             AND t.window_start <= ? AND t.window_end >= ?)
         OR (t.status = 'in_progress'
             AND EXISTS (SELECT 1 FROM work_entry w WHERE w.task_id = t.id AND w.entry_date >= ?))
         OR (t.status = 'in_progress' AND t.created_at >= ?
-            AND NOT EXISTS (SELECT 1 FROM work_entry w WHERE w.task_id = t.id))
+            AND NOT EXISTS (SELECT 1 FROM work_entry w WHERE w.task_id = t.id)
+            AND (t.external_missing = 0
+                 OR EXISTS (SELECT 1 FROM work_entry wm2 WHERE wm2.task_id = t.id)))
      ORDER BY t.id`,
     [...dates, max, min, cutoff, `${cutoff} 00:00:00`]
   ).map((r) => Number(r.id));

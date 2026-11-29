@@ -17,6 +17,7 @@ export function TaskListPage() {
   const [status, setStatus] = useState<string>("");
   const [type, setType] = useState<string>("");
   const [project, setProject] = useState<string>("");
+  const [source, setSource] = useState<string>("");
   const [search, setSearch] = useState("");
   const projects = useProjects();
   const taskTypes = useTaskTypes().data ?? DEFAULT_TASK_TYPES;
@@ -29,6 +30,10 @@ export function TaskListPage() {
   });
   const openTask = useUi((s) => s.openTask);
   const projectNameById = new Map((projects.data ?? []).map((p) => [p.id, p.name]));
+  // 来源筛选在前端完成（任务列表接口不分页）
+  const visible = (data ?? []).filter((t) =>
+    source === "jira" ? t.externalSource === "jira" : source === "local" ? !t.externalSource : true
+  );
 
   return (
     <div className="h-full overflow-auto px-4 py-4">
@@ -57,6 +62,16 @@ export function TaskListPage() {
             options={[{ value: "", label: "全部类型" }, ...typeOptions]}
             className="w-32"
           />
+          <Select
+            value={source}
+            onChange={setSource}
+            options={[
+              { value: "", label: "全部来源" },
+              { value: "local", label: "仅本地" },
+              { value: "jira", label: "Jira 同步" },
+            ]}
+            className="w-32"
+          />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -67,11 +82,10 @@ export function TaskListPage() {
 
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           {isLoading && <div className="py-16 text-center text-sm text-gray-400">加载中…</div>}
-          {data && data.length === 0 && (
+          {!isLoading && visible.length === 0 && (
             <div className="py-16 text-center text-sm text-gray-400">没有匹配的任务</div>
           )}
-          {data &&
-            data.map((t) => (
+          {visible.map((t) => (
               <div
                 key={t.id}
                 className="grid grid-cols-[minmax(0,1fr)_140px_136px] items-center gap-4 border-b border-gray-100 px-4 py-2.5 text-left last:border-b-0 hover:bg-blue-50/40"

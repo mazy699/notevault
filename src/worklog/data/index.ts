@@ -830,7 +830,9 @@ export class DataService {
   }
 
   async jiraTest(): Promise<jiraSyncMod.JiraTestResult> {
-    return jiraSyncMod.testConnection(this.requireJiraTransport());
+    const transport = this.requireJiraTransport();
+    const cfg = await transport.getConfig();
+    return jiraSyncMod.testConnection(transport, cfg);
   }
 
   jiraStatus(): jiraSyncMod.JiraSyncStatus {

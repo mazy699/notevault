@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { JiraConfigView } from "../../../../shared/types";
+import type { JiraConfigView, JiraHttpRequest } from "../../../../shared/types";
 import {
   adfToText,
   estimateDays,
@@ -34,12 +34,14 @@ function issue(key: string, fields: JiraIssue["fields"] = {}): JiraIssue {
   return { key, fields };
 }
 
-function mockTransport(handler: (path: string) => { status: number; body: string }): JiraTransport {
+function mockTransport(
+  handler: (path: string, req: JiraHttpRequest) => { status: number; body: string }
+): JiraTransport {
   return {
     getConfig: async () => cfg(),
     saveConfig: async () => cfg(),
     clearConfig: async () => undefined,
-    request: async (req) => handler(req.path),
+    request: async (req) => handler(req.path, req),
   };
 }
 
@@ -62,8 +64,9 @@ describe("Jira 字段映射", () => {
     expect(mapPriority(undefined)).toBe("medium");
   });
 
-  it("原始预估按 8 小时/天换算，保留 0.5 天", () => {
+  it("原始预估按 8 小时/天换算，保留 0.1 天（最小 0.5）", () => {
     expect(estimateDays(8 * 3600)).toBe(1);
+    expect(estimateDays(6 * 3600)).toBe(0.8);
     expect(estimateDays(4 * 3600)).toBe(0.5);
     expect(estimateDays(2 * 3600)).toBe(0.5);
     expect(estimateDays(0)).toBeNull();
@@ -157,6 +160,28 @@ describe("JQL 增量与分页", () => {
     expect(paths[1]).toContain("startAt=2");
   });
 
+  it("Cloud 使用 POST /rest/api/3/search/jql 并按 nextPageToken 翻页", async () => {
+    const reqs: JiraHttpRequest[] = [];
+    const transport = mockTransport((_path, req) => {
+      reqs.push(req);
+      const body = JSON.parse(req.body ?? "{}") as { nextPageToken?: string; fields?: string[] };
+      expect(body.fields).toContain("summary");
+      if (!body.nextPageToken) {
+        return { status: 200, body: JSON.stringify({ issues: [issue("C-1")], nextPageToken: "t2" }) };
+      }
+      return { status: 200, body: JSON.stringify({ issues: [issue("C-2")] }) };
+    });
+    const { issues } = await fetchIssues(
+      transport,
+      cfg({ authType: "cloud", baseUrl: "https://acme.atlassian.net" }),
+      { since: null }
+    );
+    expect(issues.map((i) => i.key)).toEqual(["C-1", "C-2"]);
+    expect(reqs[0].path).toBe("/rest/api/3/search/jql");
+    expect(reqs[0].method).toBe("POST");
+    expect(JSON.parse(reqs[1].body ?? "{}").nextPageToken).toBe("t2");
+  });
+
   it("补充拉取我负责的 Story 下的子任务并去重", async () => {
     const jqls: string[] = [];
     const transport = mockTransport((path) => {
@@ -229,16 +254,27 @@ describe("连接测试", () => {
       status: 200,
       body: JSON.stringify({ displayName: "张三" }),
     }));
-    await expect(testConnection(transport)).resolves.toEqual({
+    await expect(testConnection(transport, cfg())).resolves.toEqual({
       ok: true,
       message: "连接正常：张三",
       user: "张三",
     });
   });
 
+  it("Cloud 连接测试走 /rest/api/3/myself", async () => {
+    let path = "";
+    const transport = mockTransport((p) => {
+      path = p;
+      return { status: 200, body: JSON.stringify({ displayName: "Cloud User" }) };
+    });
+    const r = await testConnection(transport, cfg({ authType: "cloud", baseUrl: "https://acme.atlassian.net" }));
+    expect(r.ok).toBe(true);
+    expect(path).toBe("/rest/api/3/myself");
+  });
+
   it("401 返回可操作的提示", async () => {
     const transport = mockTransport(() => ({ status: 401, body: "" }));
-    const r = await testConnection(transport);
+    const r = await testConnection(transport, cfg());
     expect(r.ok).toBe(false);
     expect(r.message).toContain("认证失败");
   });

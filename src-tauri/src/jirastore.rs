@@ -206,12 +206,25 @@ pub fn validate_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 只读代理：仅允许 GET；Cloud v3 搜索是唯一允许的 POST。
+pub fn validate_request(path: &str, method: &str) -> Result<(), String> {
+    validate_path(path)?;
+    let m = method.to_uppercase();
+    if m == "GET" {
+        return Ok(());
+    }
+    if m == "POST" && path == "/rest/api/3/search/jql" {
+        return Ok(());
+    }
+    Err("Jira 代理为只读：仅允许 GET，Cloud 搜索仅允许 POST /rest/api/3/search/jql".into())
+}
+
 /// 执行一次 Jira REST 请求；HTTP 4xx/5xx 也返回 status + body，交给同步层处理。
 pub fn request(cfg: &JiraConfig, path: &str, method: &str, body: Option<&str>) -> Result<(u16, String), String> {
     if cfg.base_url.is_empty() {
         return Err("尚未配置 Jira 地址".into());
     }
-    validate_path(path)?;
+    validate_request(path, method)?;
     let auth = auth_header(cfg)?;
     let url = format!("{}{}", cfg.base_url, path);
     let agent = ureq::AgentBuilder::new()

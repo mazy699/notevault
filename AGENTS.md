@@ -3,23 +3,77 @@
 > 本文件供后续 AI 开发者与人类协作者遵循；规则优先于个人习惯。
 > NoteVault：本地 AI 文档查看器（Markdown/Mermaid/HTML/代码）+ 对比 + 密码 + 工作日志，
 > 双宿主（Web 版 node:http / 桌面版 Tauri 2），同一前端、同一命令契约。
+>
+> 本文档同时是 **Agent 开发规范**。流程背景与图示见 `docs/11-Git分支与开发流程.html`。
 
-## 1. 开发流程（强制，不得绕过）
+## 1. 分支模型与开发流程（强制，不得绕过）
 
-1. **禁止直接在 `main` 分支开发新功能或修复**（包括文档/配置类改动），`main` 只接受合并。
-2. 从 `main` 最新提交拉特性分支，命名：`feature/<短主题>`、`fix/<短主题>`、`docs/<短主题>`。
-3. 在特性分支完成开发并自测，至少通过：
-   - `npx tsc --noEmit`（零错误）
-   - `npx vitest run`（全部通过）
-   - 涉及 Rust/宿主：`cd src-tauri && cargo run -- --smoke`（全部通过）
-   - 涉及 UI：Web 与桌面端按需实测（含深浅主题截图目检）与既有工作台回归
-4. 提交并推送特性分支，`gh pr create --base main --head <分支>` 提交 MR/PR，
-   说明中写清：变更内容、验证结果、影响面。
-5. `gh pr merge <PR号> --merge` 合并到 `main`；合并后本地执行
-   `git fetch origin && git reset --hard origin/main` 对齐。
-6. **只有合并进 `main` 之后才允许打包与发布**：
-   版本号 bump → 全量门禁 → `npx tauri build` → 打包产物 → `gh release create`。
-   Release 发布需用户明确确认后执行。
+> 模型：**一条主干 + 短命分支 + 门禁 + tag + 按需冻结**。
+> 长命分支只有 `main`；不设 `dev`、`test`、常驻 `release`，不做回流下发。
+
+### 1.1 分支类型与寿命
+
+| 分支 | 从哪来 | 合到哪 | 寿命上限 | 用途 |
+| --- | --- | --- | --- | --- |
+| `main` | — | — | 永久 | 随时可发布；只接受 PR；禁直推/强推；tag 只打在这里 |
+| `feature/<短主题>` | `main` | `main` | 3 天 | 新功能；合并后立即删除 |
+| `fix/<短主题>` | `main` | `main` | 1 天 | 普通修复；紧急修复也走这条，只是不等发布窗口 |
+| `docs/<短主题>` | `main` | `main` | 3 天 | 文档、AGENTS.md、分析稿；同样走 PR |
+| `chore/release-vX.Y.Z` | `main` | `main` | 1 天 | 版本号 + 发布说明；合并后打 tag |
+| `release/X.Y` | `main` | `main` | 2 周 | **仅冻结期**；只收修复；验证完合回 main、打 tag、删除 |
+
+### 1.2 硬性规则
+
+1. **禁止直接在 `main` 开发**（包括文档/配置类改动），`main` 只接受 PR 合并。
+2. **一切从 `main` 拉，合回 `main`**；不存在"先合 dev"。
+3. **分支短命**：目标 1 天，上限见上表；超期说明任务太大，拆成可独立合并的小步。
+4. **每日同步**：`git fetch origin && git rebase origin/main`（替代回流下发）；
+   只允许对自己的分支 `git push --force-with-lease`，禁止强推共享分支。
+5. **合并方式统一** `gh pr merge <PR号> --merge`，不混用 squash / rebase。
+6. **tag 只打在 `main` 上**，语义化 `vX.Y.Z`；已发布 tag 不得移动或删除。
+7. **合并即删分支**：本地与远端都删，分支列表应一眼看得懂。
+8. **冻结必须有退出条件**：`release/X.Y` ≤ 2 周、只收修复，到期必须合并或废弃。
+
+### 1.3 标准开发流程
+
+1. `git switch main && git pull --ff-only`，确认基于最新 `main`。
+2. `git switch -c feature/<短主题>`（修复用 `fix/`，文档用 `docs/`）。
+3. 小步提交；每天 rebase `origin/main`。
+4. 跑门禁（第 4 节），全绿才继续。
+5. 推送并创建 PR：`gh pr create --base main --head <分支>`；
+   说明中写清 **变更内容、验证结果、影响面**。
+6. 合并：`gh pr merge <PR号> --merge`；合并后
+   `git switch main && git fetch origin && git reset --hard origin/main`。
+7. 删除本地与远端特性分支。
+
+### 1.4 发布
+
+**常规发布（默认，不建 release 分支）**
+
+1. 到发布窗口（建议每周五，或攒够一批）。
+2. 从 `main` 拉 `chore/release-vX.Y.Z`，更新版本号
+   （`package.json`、`src-tauri/Cargo.toml`、`tauri.conf.json`）并写
+   `docs/release-notes-vX.Y.Z.md`。
+3. PR → 合并 `main`。
+4. 在 `main` 打 tag 并推送：`git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`。
+5. 全量门禁 → `npx tauri build` → 打包 → `gh release create`。
+6. **Release 发布需用户明确确认后执行。**
+
+**冻结发布（仅当发布昂贵时）**
+
+触发条件（任一）：安装包需人工验证、杀软/商店审核、停机或数据迁移、外部验收。
+从 `main` 拉 `release/X.Y` → 只收修复 → 逐项验证 → 合回 `main` → 在 **main** 打 tag →
+构建发布 → 删除 `release/X.Y`。
+
+### 1.5 紧急修复
+
+`fix/<短主题>` 从 `main` 拉出 → 门禁 → PR → 合并 → **立即**打 patch tag 并发布。
+不设独立 hotfix 分支类型；紧急与否只影响"是否等发布窗口"。
+
+### 1.6 分支保护（GitHub 设置）
+
+`main` 开启保护：Require a pull request before merging（批准人数可为 0）、
+Do not allow force pushes、Do not allow deletions。CI 就绪后勾选 Require status checks。
 
 ## 2. 常用命令
 
@@ -48,10 +102,64 @@ Web 端不随 Release 发布，使用 `重新构建并启动NoteVault-Web版.bat
 - UI 复用设计令牌（`src/index.css` 的 CSS 变量）与既有组件样式，深浅主题必须同时验证。
 - 工作台为懒加载 chunk（读取/对比/密码/工作日志/常用语，设置页同样懒加载），不得把重依赖塞进首屏。
 
-## 4. 质量底线
+## 4. 质量底线与校验门禁
 
-- 测试全绿、TypeScript 零错误是提交前提；涉及危险操作（删除/覆盖）先确认再执行。
-- UI 改动需在深浅两套主题下截图目检，并回归其他工作台不受影响。
+### 4.1 合并前门禁（按改动范围执行）
+
+| 门禁 | 命令 / 动作 | 通过标准 | 何时必跑 |
+| --- | --- | --- | --- |
+| 类型检查 | `npx tsc --noEmit` | 零错误 | 代码改动（每个 PR） |
+| 单元测试 | `npx vitest run` | 全部通过 | 代码改动（每个 PR） |
+| 桌面冒烟 | `cd src-tauri && cargo run -- --smoke` | 34 项全部通过 | 改 Rust / 宿主 / 命令契约 |
+| Rust 单测 | `cd src-tauri && cargo test --lib` | 全部通过 | 改 Rust 逻辑 |
+| 命令契约 | 检查 `shared/types.ts`、`src/api/client.ts`、`web/server.ts`、`src-tauri/src/api.rs` | 三处登记（四个文件）一致，参数与返回结构相同 | 新增/修改命令 |
+| UI 验收 | Web 与桌面端实测 + 深浅主题截图目检 | 无样式/布局回归，其他工作台不受影响 | 改 UI |
+| 工作台回归 | 读取 / 对比 / 密码 / 工作日志 / 常用语 | 功能正常 | 改 UI 或公共组件 |
+
+### 4.2 发布前门禁（全量）
+
+全量门禁（4.1 全部）+ `npm run build` + `npx tauri build` + 安装包本机冒烟 +
+checksums 校验。产物固定包含：portable exe、setup exe、WebView2Loader.dll、checksums.txt。
+
+### 4.3 门禁执行要求
+
+- **必须实际执行，不得跳过，也不得凭推断声称通过。** PR 中写明跑了哪些命令、结果如何。
+- **纯文档改动**（`docs/`、`AGENTS.md`、`README` 等）可跳过代码门禁，但需自检链接、代码块与渲染；
+  涉及构建配置（`package.json`、`tsconfig`、`vite.config`、`tauri.conf.json` 等）时按代码改动处理。
+- 任一失败：修复后重跑全部相关门禁，不得只重跑失败项。
+- 建议补 CI：PR 上自动跑 `tsc` + `vitest`；Rust 冒烟放本地或 Windows runner。
+- 发布前必须确认 tag 指向 `main` 上的预期提交。
+
+### 4.4 其他底线
+
+- 涉及危险操作（删除/覆盖数据、改用户配置）先确认再执行。
 - 不提交构建产物（`release/`、`dist/`、`out-web/`、`node_modules/` 已忽略）；
-  `.wl-testdata/` 为本地测试数据，禁止提交真实用户数据。
+  `.wl-testdata/` 为本地测试数据，禁止提交真实用户数据或密钥。
 - 破坏性/对外操作（发布 Release、强推、删除远程分支）必须先获得用户确认。
+
+## 5. Agent 开发规范
+
+1. **分支**：每个任务单独开分支，不得直推 `main`，不得跨任务复用分支；
+   合并后删除。不得创建 `dev`、`test`、常驻 `release` 或每周 `release` 分支。
+2. **门禁**：合并前必须按 4.1 实际执行；PR 中如实写明命令与结果。
+   未通过门禁不得请求合并，不得用"应该没问题"代替验证。
+3. **PR**：标题明确；正文包含变更内容、验证结果、影响面；关联 Issue。
+4. **合并与发布**：可通过门禁后合并自己的 PR；**不得自行发布 Release**，
+   发布前必须获得用户明确确认；不得强推共享分支。
+5. **范围**：只改与任务相关的文件；不顺手重构、不升级无关依赖、不改无关配置。
+6. **外部命令**：Git 等命令使用参数数组调用，路径参数先做存在性校验。
+7. **失败处理**：门禁失败、测试报错、构建失败必须如实报告并说明已尝试的排查；
+   无法解决时停下说明，不得隐瞒或伪造结果。
+8. **交付说明**：列出改动文件、执行的验证、已知风险与未完成项。
+
+## 6. 流程升级条件
+
+只有出现以下**事实**才增加分支层，且升级前先改本文件并经用户确认：
+
+- 第二个人加入，且需要一个非生产的共享集成点；
+- `main` 自动部署生产，且存在真实 staging 环境；
+- 需要长期并行维护多个已发布版本；
+- 存在外部验收或应用商店审核冻结。
+
+即使满足，也优先使用**有退出条件**的分支（`release/X.Y`、`next`），
+而不是常驻 `dev`。分支数量不体现专业度，能一条主线说清楚的项目就是好流程。

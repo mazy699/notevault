@@ -61,14 +61,18 @@
 **常规发布（默认，不建 release 分支）**
 
 1. 到发布窗口（建议每周五，或攒够一批）。
-2. 从 `main` 拉 `chore/release-vX.Y.Z`，更新版本号
-   （`package.json`、`src-tauri/Cargo.toml`、`tauri.conf.json`）并写
-   `docs/release-notes-vX.Y.Z.md`。
+2. 从 `main` 拉 `chore/release-vX.Y.Z`，更新版本号并写
+   `docs/release-notes-vX.Y.Z.md`。版本号涉及：
+   - 配置：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`
+   - 双宿主 `__ping` 版本串：`src-tauri/src/api.rs`、`web/server.ts`
+   - lock 文件随依赖更新：`package-lock.json`、`src-tauri/Cargo.lock`
+   以最近一次 `chore/release-*` 分支的实际改动清单为准；发布前全仓搜索旧版本号确认无残留。
 3. PR → **用户确认** → 合并 `main`，记录合并后的 commit SHA。
 4. **先验证，后打 tag**：全量门禁（4.1）→ `npm run build` → `npx tauri build`
    → 打包 → 安装包本机冒烟 → checksums 校验。
 5. 验证全部通过后，**用户确认发布**，再在 `main` 打 tag 并推送
-   （确认 HEAD 仍是第 4 步构建的提交，SHA 未变）：
+   （确认 HEAD 仍是第 4 步构建的提交，SHA 未变；若 SHA 已变，回到第 4 步重新构建与验证，
+   不得直接打 tag）：
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`。
 6. `gh release create` 上传产物。
 7. **tag 是发布的最后一步**：门禁或构建失败时不得打 tag；已推送的 tag 不移动、不删除。

@@ -1,4 +1,4 @@
-import { inTxn, lastId, q, run, type Database } from "./db";
+import { inTxn, lastId, q, run, scalar, type Database } from "./db";
 import { isDateStr, nowStr, todayStr } from "./dates";
 import {
   rowToTask,
@@ -175,9 +175,9 @@ export function listTasks(db: Database, filter: TaskListFilter = {}): TaskWithSt
     params.push(filter.projectId);
   }
   if (filter.search && filter.search.trim()) {
-    where.push("(t.title LIKE ? OR t.description LIKE ?)");
+    where.push("(t.title LIKE ? OR t.description LIKE ? OR t.external_id LIKE ? OR t.external_parent_key LIKE ?)");
     const kw = `%${filter.search.trim()}%`;
-    params.push(kw, kw);
+    params.push(kw, kw, kw, kw);
   }
   const rows = q<TaskRow & { occupied_days: number; total_hours: number | null; last_activity: string | null }>(
     db,
@@ -220,6 +220,26 @@ export function getTaskDetail(db: Database, taskId: number): TaskDetailData {
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .map(([date, entries]) => ({ date, entries }));
   return { task, stats, days };
+}
+
+/** 批量归档外部源中已不可见（external_missing=1）的任务；只改本地状态，不删除数据 */
+export function archiveMissingExternal(db: Database, source = "jira"): number {
+  const now = nowStr();
+  const count = Number(
+    scalar(
+      db,
+      "SELECT COUNT(*) FROM task WHERE external_source = ? AND external_missing = 1 AND status != 'cancelled'",
+      [source]
+    ) ?? 0
+  );
+  if (count > 0) {
+    run(
+      db,
+      "UPDATE task SET status = 'cancelled', updated_at = ? WHERE external_source = ? AND external_missing = 1 AND status != 'cancelled'",
+      [now, source]
+    );
+  }
+  return count;
 }
 
 /** 业务规则：任务产生首条工作条目时，自动从"待开始"流转为"进行中" */

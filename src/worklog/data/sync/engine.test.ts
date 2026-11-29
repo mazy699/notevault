@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { q, run, type Database } from "../db";
 import { freshDb } from "../test-util";
-import { insertEntryRaw } from "../task";
+import { archiveMissingExternal, createTask, insertEntryRaw } from "../task";
 import { nowStr } from "../dates";
 import { applyJiraSync } from "./engine";
 import type { MappedJiraIssue } from "./types";
@@ -184,5 +184,18 @@ describe("Jira 幂等写入", () => {
          VALUES ('dup','','planned_dev','medium','todo','2026-11-27','2026-11-27','jira','PROJ-1')`
       );
     }).toThrow();
+  });
+  it("批量归档已不可见的 Jira 任务，不删除数据、不影响手动任务", async () => {
+    const db = await freshDb();
+    applyJiraSync(db, [mapped(), mapped({ externalId: "PROJ-2" })], { full: true });
+    applyJiraSync(db, [mapped()], { full: true });
+    const local = createTask(db, { title: "手动任务", type: "planned_dev", priority: "medium" });
+
+    const n = archiveMissingExternal(db, "jira");
+    expect(n).toBe(1);
+    expect(byExternal(db, "PROJ-2").status).toBe("cancelled");
+    expect(byExternal(db, "PROJ-1").status).not.toBe("cancelled");
+    expect(rows(db)).toHaveLength(3);
+    expect(rows(db).find((r) => r.id === local.id)!.status).toBe("todo");
   });
 });

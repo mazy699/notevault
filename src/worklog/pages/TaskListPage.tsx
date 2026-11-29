@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useTaskList, useProjects, useTaskTypes } from "../queries/hooks";
+import { useTaskList, useProjects, useTaskTypes, useJiraArchiveMissing } from "../queries/hooks";
 import { useUi } from "../stores/ui";
 import { Select } from "../components/common/Select";
 import { QuickStatusActions } from "../components/task/QuickStatusActions";
@@ -30,10 +30,27 @@ export function TaskListPage() {
   });
   const openTask = useUi((s) => s.openTask);
   const projectNameById = new Map((projects.data ?? []).map((p) => [p.id, p.name]));
+  const archiveMissing = useJiraArchiveMissing();
   // 来源筛选在前端完成（任务列表接口不分页）
   const visible = (data ?? []).filter((t) =>
     source === "jira" ? t.externalSource === "jira" : source === "local" ? !t.externalSource : true
   );
+  const missingCount = (data ?? []).filter(
+    (t) => t.externalSource === "jira" && t.externalMissing && t.status !== "cancelled"
+  ).length;
+
+  const archiveAllMissing = (): void => {
+    if (
+      !window.confirm(
+        `归档 ${missingCount} 个已不可见的 Jira 任务？\n\n只把本地任务标记为已取消，不会删除任务、工作记录或 Jira 数据。`
+      )
+    ) {
+      return;
+    }
+    archiveMissing.mutate(undefined, {
+      onError: (e) => window.alert(e instanceof Error ? e.message : String(e)),
+    });
+  };
 
   return (
     <div className="h-full overflow-auto px-4 py-4">
@@ -43,7 +60,7 @@ export function TaskListPage() {
           <span className="text-[11px] text-gray-400">已完成/已取消的任务保留全部历史记录与色块</span>
         </div>
 
-        <div className="mb-3 flex gap-2">
+        <div className="mb-3 flex flex-wrap gap-2">
           <Select
             value={project}
             onChange={setProject}
@@ -75,9 +92,19 @@ export function TaskListPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索标题 / 描述"
-            className="flex-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+            placeholder="搜索标题 / 描述 / Jira key"
+            className="min-w-[180px] flex-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
           />
+          {missingCount > 0 && (
+            <button
+              type="button"
+              onClick={archiveAllMissing}
+              disabled={archiveMissing.isPending}
+              className="shrink-0 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {archiveMissing.isPending ? "归档中…" : `归档已不可见 (${missingCount})`}
+            </button>
+          )}
         </div>
 
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">

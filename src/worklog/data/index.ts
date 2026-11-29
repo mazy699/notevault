@@ -169,6 +169,7 @@ export class DataService {
       jira_test: () => this.jiraTest(),
       jira_sync: () => this.jiraSync({ full: p.full === true }),
       jira_status: () => this.jiraStatus(),
+      jira_archive_missing: () => this.jiraArchiveMissing(),
     };
     const handler = routes[channel];
     if (!handler) throw new Error(`未知命令: ${channel}`);
@@ -847,6 +848,13 @@ export class DataService {
       }
     }
     return { lastSync, lastResult };
+  }
+
+  /** 归档 Jira 结果中已消失的任务（本地软删除，不碰 Jira / 工作记录） */
+  jiraArchiveMissing(): number {
+    const n = taskMod.archiveMissingExternal(this.db, "jira");
+    this.save();
+    return n;
   }
 
   /** 手动/自动同步共用入口；并发调用复用同一个进行中的任务 */

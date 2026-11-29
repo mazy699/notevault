@@ -93,9 +93,25 @@
 <h1>任务同步与工具定位分析</h1>
 <div class="meta">
   <b>关联</b>：NoteVault Issue <a href="https://github.com/mazy699/notevault/issues/25">#25</a>（任务管理同步 Jira）&nbsp;·&nbsp;
-  <b>日期</b>：2026-11-27 &nbsp;·&nbsp;
-  <b>性质</b>：分析稿 / 决策文档，<b>未开发</b> &nbsp;·&nbsp;
+  <b>日期</b>：2026-11-27（分析）/ 2026-11-29（最终决策）&nbsp;·&nbsp;
+  <b>性质</b>：分析稿 + 最终决策；Phase 1 / 2A <b>已实现</b> &nbsp;·&nbsp;
   <b>作者</b>：Mazy + AI 协作整理
+</div>
+
+<div class="card" style="border: 2px solid var(--accent);">
+  <h3>最终决策（2026-11-29，覆盖本文早前方案）</h3>
+  <ul>
+    <li><b>不做 Linear 同步</b>：个人任务只在 Linear（手机/电脑）；Orca/MCP 需要时直接读 Linear。NoteVault 不接 Linear，也不做个人任务周报。</li>
+    <li><b>NoteVault 只接公司 Jira</b>：Jira 任务是只读镜像，周/月视图主要服务公司任务。</li>
+    <li><b>Jira 任务只读</b>：任务字段、状态、工时都不在本地修改；本地不能新增 <code>work_entry</code>。</li>
+    <li><b>工时口径</b>：Jira worklog → NoteVault 只读镜像（Issue #25 Phase 2A 已实现）；本地记录只属于手动任务；回写 Jira 作为后续可选。</li>
+    <li><b>任务分类</b>：Jira 同步任务 vs 手动创建任务；旧数据默认手动，不被同步改写；历史重复任务不自动合并。</li>
+  </ul>
+  <p>实现设计见 <a href="12-Jira同步与工时镜像设计.html">docs/12 · Jira 同步与工时镜像设计</a>；对应 PR <a href="https://github.com/mazy699/notevault/pull/27">#27</a>。</p>
+</div>
+
+<div class="card" style="border-left: 4px solid var(--warn); background: var(--warn-soft);">
+  <p><b>阅读提示</b>：以下第 1–7 节保留 2026-11-27 的分析过程；其中“Linear 作为同步目标 / Jira→Linear→NoteVault / worklog 回写”等建议已被上方最终决策覆盖，仅作背景参考。</p>
 </div>
 
 <div class="card tl">

@@ -86,3 +86,15 @@ schema 迁移（0001→0008，向前兼容），与独立 Worklog 打开同一�
 - 分支 A 版本号 0.7.0，产物输出 `release/asis/`（portable/setup/web zip/checksums）
 - 分支 B 同版本号，产物输出 `release/unified/`
 - 两个分支均**不合并 main、不发布 Release**，待人工确认后由用户决定
+
+## 6. Jira 同步与工时镜像（Issue #25 Phase 1 / 2A）
+
+工作日志工作台后续接入了公司 Jira：
+
+- Jira 任务只读同步到任务列表 / 周视图 / 月视图；
+- Jira worklog 作为只读工时镜像进入统计与周报；
+- 手动任务 / 待办仍使用本地 `work_entry`；
+- 旧记录默认 `entry_source='local'`，不受同步影响。
+
+完整设计（数据模型、同步流程、任务分类、旧数据兼容、安全与限制）见
+[`docs/12-Jira同步与工时镜像设计.html`](12-Jira同步与工时镜像设计.html)。

@@ -268,3 +268,8 @@ export function useTodoConvert() {
 export function useTodoAttach() {
   return useWrite((input: TodoAttachInput) => api.todoAttach(input));
 }
+
+/** 归档 Jira 结果中已消失的任务（本地软删除） */
+export function useJiraArchiveMissing() {
+  return useWrite(() => api.jiraArchiveMissing());
+}

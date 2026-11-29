@@ -259,7 +259,13 @@ export function TaskDetailPage() {
           <div className="mt-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
               {isJiraTask ? (
-                <span className="text-xs text-gray-400">任务状态请在 Jira 中更新；本地不归档/删除同步任务</span>
+                task.externalMissing ? (
+                  <button onClick={removeTask} className="text-xs text-amber-600 hover:text-amber-700">
+                    取消并归档（清理已不可见任务）
+                  </button>
+                ) : (
+                  <span className="text-xs text-gray-400">任务状态请在 Jira 中更新；本地不归档/删除同步任务</span>
+                )
               ) : (
                 <>
                   <button onClick={removeTask} className="text-xs text-gray-400 hover:text-amber-600">

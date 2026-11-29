@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jira 同步与工时镜像设计（Issue #25 Phase 1 / 2A）</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --line: #e3e6ef; --text: #1f2430; --muted: #6b7280;
+    --accent: #4f6ef7; --accent-soft: #eef1ff; --ok: #12855f; --ok-soft: #e6f6ef;
+    --warn: #b45309; --warn-soft: #fdf3e3; --bad: #b42318; --bad-soft: #fdecea;
+    --jira: #0052cc; --linear: #5e6ad2; --nv: #0f9d8f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10131a; --card: #171c26; --line: #2a3140; --text: #e6e9f2; --muted: #98a1b3;
+      --accent: #7b93ff; --accent-soft: #1c2440; --ok: #3ecf8e; --ok-soft: #132a20;
+      --warn: #f0a44b; --warn-soft: #2c2213; --bad: #f4736a; --bad-soft: #2e1614;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.75 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 24px 72px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+  h2 { font-size: 20px; margin: 40px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+  h2 .no { color: var(--accent); margin-right: 8px; font-family: Consolas, monospace; }
+  h3 { font-size: 16.5px; margin: 24px 0 10px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 24px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px;
+    background: var(--accent-soft); color: var(--accent);
+    padding: 1px 6px; border-radius: 5px; word-break: break-all;
+  }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--line); }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 20px; margin: 14px 0;
+  }
+  .card.tl { border-left: 4px solid var(--accent); }
+  .card.tl h3 { margin-top: 0; }
+  .card.warn { border-left: 4px solid var(--warn); background: var(--warn-soft); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 600; white-space: nowrap; }
+  .chip {
+    display: inline-block; padding: 1px 10px; border-radius: 999px;
+    color: #fff; font-size: 12px; font-weight: 600; letter-spacing: .3px; white-space: nowrap;
+  }
+  .chip.jira { background: var(--jira); }
+  .chip.nv { background: var(--nv); }
+  .chip.linear { background: var(--linear); }
+  .tag { display: inline-block; padding: 0 8px; border-radius: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .flow { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin: 14px 0; }
+  .flow .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 150px; flex: 1; }
+  .flow .node b { display: block; font-size: 14px; margin-bottom: 3px; }
+  .flow .node span { font-size: 12.5px; color: var(--muted); display: block; line-height: 1.5; }
+  .flow .arr { display: flex; align-items: center; color: var(--accent); font-size: 20px; font-weight: 700; padding: 0 2px; }
+  pre {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; overflow-x: auto; font: 13px/1.65 Consolas, "Cascadia Mono", monospace;
+  }
+  .footnote { color: var(--muted); font-size: 12.5px; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 28px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Jira 同步与工时镜像设计</h1>
+<div class="meta">
+  <b>关联</b>：NoteVault Issue <a href="https://github.com/mazy699/notevault/issues/25">#25</a> &nbsp;·&nbsp;
+  <b>PR</b>：<a href="https://github.com/mazy699/notevault/pull/27">#27</a> &nbsp;·&nbsp;
+  <b>日期</b>：2026-11-29 &nbsp;·&nbsp;
+  <b>状态</b>：Phase 1 + Phase 2A 已实现 &nbsp;·&nbsp;
+  <b>定位</b>：公司任务 / 个人任务分离后的实施方案
+</div>
+
+<div class="card tl">
+  <h3>一页结论</h3>
+  <ul>
+    <li><span class="chip jira">Jira</span> 是公司任务的唯一事实源；NoteVault 只做<b>只读镜像 + 本地复盘</b>。</li>
+    <li><span class="chip linear">Linear</span> 是个人任务与跨端收集站，<b>不接入 NoteVault</b>；个人任务不需要周/月复盘，Orca/MCP 需要时直接读 Linear。</li>
+    <li><b>Jira 同步任务</b>：任务字段、状态、工时全部只读；本地不能新增工作记录。</li>
+    <li><b>手动任务 / 待办</b>：本地创建、可编辑、可记录；与 Jira 任务通过任务分类区分。</li>
+    <li><b>工时口径</b>：Jira worklog → NoteVault 只读镜像（Phase 2A）；本地记录只属于手动任务。回写 Jira 放后续 Phase 2B。</li>
+  </ul>
+</div>
+
+<h2><span class="no">1</span>定位与范围</h2>
+<div class="flow">
+  <div class="node"><b>公司 Jira</b><span>Story / 子任务 / Bug<br>公司流程与考核</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>NoteVault</b><span>只读任务镜像<br>worklog 镜像 + 周/月视图 + 周报</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>你的复盘</b><span>实际投入、计划 vs 实际<br>只在本机</span></div>
+</div>
+<div class="flow">
+  <div class="node"><b>个人任务 / 想法</b><span>手机 + 电脑</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>Linear</b><span>个人收集箱与管理<br>不进入 NoteVault</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>Orca / Agent</b><span>需要时读取 issue<br>执行代码任务</span></div>
+</div>
+<p class="footnote">NoteVault 只接公司 Jira。个人任务、个人周报、Linear 统计都不在 NoteVault 范围内。</p>
+
+<h2><span class="no">2</span>任务分类</h2>
+<table>
+  <tr><th>分类</th><th>标识</th><th>任务字段</th><th>工时</th><th>本地操作</th></tr>
+  <tr>
+    <td><b>Jira 同步任务</b></td>
+    <td><code>external_source='jira'</code> + issue key</td>
+    <td>只读，以 Jira 为准</td>
+    <td>Jira worklog 只读镜像</td>
+    <td>查看、打开 Jira；不可编辑/归档（已不可见任务除外）</td>
+  </tr>
+  <tr>
+    <td><b>手动创建任务</b></td>
+    <td><code>external_source IS NULL</code></td>
+    <td>本地可编辑</td>
+    <td>本地 <code>work_entry</code></td>
+    <td>编辑、记录、归档、删除</td>
+  </tr>
+  <tr>
+    <td><b>Todo</b></td>
+    <td>原有 <code>todo</code> 表</td>
+    <td>本地</td>
+    <td>无</td>
+    <td>新增、完成、转任务</td>
+  </tr>
+</table>
+<p>任务列表提供“全部分类 / 手动创建 / Jira 同步”筛选；Jira 任务显示 issue key、父 Story、<span class="tag warn">已不可见</span>。</p>
+
+<h2><span class="no">3</span>数据模型</h2>
+<h3>3.1 task（MIGRATION_9）</h3>
+<pre>external_source      TEXT      -- 'jira' | 'linear' | 'github'（当前只用 jira）
+external_id          TEXT      -- issue key
+external_url         TEXT
+external_parent_key  TEXT
+external_parent_summary TEXT
+external_status      TEXT      -- Jira 原始状态名
+external_updated     TEXT      -- 远端 updated，用于增量与跳过
+external_synced_at   TEXT
+external_missing     INTEGER   -- 1 = 最近一次全量同步中已不可见</pre>
+<p>唯一索引：<code>(external_source, external_id) WHERE external_id IS NOT NULL</code>，保证幂等。</p>
+
+<h3>3.2 work_entry（MIGRATION_10）</h3>
+<pre>entry_source          TEXT      -- 'local' | 'jira'（旧记录默认 local）
+external_worklog_id   TEXT      -- Jira worklog id
+external_updated      TEXT
+</pre>
+<p>唯一索引：<code>(entry_source, external_worklog_id) WHERE external_worklog_id IS NOT NULL</code>。本地记录永不与 Jira 镜像混用唯一键。</p>
+
+<h2><span class="no">4</span>同步流程</h2>
+<h3>4.1 触发</h3>
+<ul>
+  <li>打开工作台时检查一次；</li>
+  <li>工作台打开期间按设置间隔（默认 15 分钟）；</li>
+  <li>设置页“立即同步”（增量）/“全量同步”。</li>
+</ul>
+
+<h3>4.2 任务同步</h3>
+<ol>
+  <li>按 JQL 拉取：默认 <code>assignee = currentUser() AND issuetype in (Sub-task, Bug)</code>；</li>
+  <li>可选补充：“我负责的 Story 下的全部子任务”（两段式）；</li>
+  <li>首次/全量为全量，之后按 <code>updated &gt;= 上次同步 − 5 分钟</code> 增量；</li>
+  <li>字段映射：summary / description / statusCategory / priority / duedate / estimate / project / parent；</li>
+  <li>按 <code>(jira, issue key)</code> 幂等 upsert；</li>
+  <li>全量结果中消失的任务标 <code>external_missing=1</code>，不删除；结果为空时不标缺失。</li>
+</ol>
+
+<h3>4.3 工时镜像</h3>
+<ol>
+  <li>本次命中的每个 issue：<code>GET /rest/api/{2|3}/issue/{key}/worklog</code>；</li>
+  <li>先 <code>GET /myself</code> 确定当前用户，<b>只保留自己的 worklog</b>；</li>
+  <li>映射：<code>started → entry_date</code>、<code>timeSpentSeconds / 3600 → effort_hours</code>、<code>comment → content</code>；</li>
+  <li>按 worklog id 幂等 upsert；</li>
+  <li>同一次拉取中未返回的旧镜像删除（Jira 侧已删除）；只动 <code>entry_source='jira'</code>；</li>
+  <li>失败只记 warning，不影响任务同步；分页超限时跳过该 issue 的对账。</li>
+</ol>
+
+<h2><span class="no">5</span>统计与视图</h2>
+<ul>
+  <li><code>work_entry</code> 是唯一统计口径；Jira 镜像与本地记录都计入，但不会同一任务同时产生两类（Jira 任务禁止本地新增）。</li>
+  <li>任务统计、周/月视图、AI 周报都直接读 <code>work_entry</code>；Jira 工时自动出现。</li>
+  <li>周视图：Jira 任务行显示 key/父 Story；有截止日期的显示虚线计划条；无日期的进入“Jira 待办（未排期）”。</li>
+  <li>月视图：Jira 工时按日期显示；计划条按 duedate 显示。</li>
+</ul>
+
+<h2><span class="no">6</span>只读边界</h2>
+<table>
+  <tr><th>入口</th><th>Jira 任务行为</th></tr>
+  <tr><td>任务详情</td><td>字段全部只读；不显示“记录工作进展”；不可归档/删除（<code>external_missing=1</code> 可本地归档清理）</td></tr>
+  <tr><td>周视图空白格</td><td>打开任务详情，不弹本地补记录</td></tr>
+  <tr><td>未排期区</td><td>按钮为“查看任务”，不是“开始记录”</td></tr>
+  <tr><td>每日快速记录下拉</td><td>不列出 Jira 任务</td></tr>
+  <tr><td>数据层</td><td><code>createEntry</code> 对 Jira 任务直接拒绝；Jira worklog 镜像禁止编辑/删除</td></tr>
+</table>
+
+<h2><span class="no">7</span>旧数据兼容</h2>
+<ul>
+  <li>MIGRATION_10 只加列：旧 <code>work_entry</code> 默认 <code>entry_source='local'</code>，内容不变；</li>
+  <li>同步只创建/更新 <code>external_source='jira'</code> 的任务，不修改手动任务；</li>
+  <li>之前手动创建、对应 Jira issue 的任务<b>不自动合并</b>；两者并存，用任务列表“手动创建”筛选查看/归档；</li>
+  <li>已不可见任务：批量“归档已不可见”或详情页单条归档；只改本地状态，不删除任务/记录/Jira 数据；</li>
+  <li>若 issue 重新进入 JQL，下次同步会恢复其 Jira 状态。</li>
+</ul>
+
+<h2><span class="no">8</span>安全</h2>
+<ul>
+  <li>Token 只存宿主 <code>%APPDATA%/worklog/jira.json</code>，不进 SQLite、不进 JSON 导出；</li>
+  <li>宿主代理只读：仅 GET；Cloud v3 搜索仅允许 <code>POST /rest/api/3/search/jql</code>；</li>
+  <li>请求路径限制 <code>/rest/api/</code>，前端不接触 token；</li>
+  <li>不同步 Linear，公司 Jira 数据不出公司电脑；</li>
+  <li>不做 worklog 回写，Jira 侧数据只读。</li>
+</ul>
+
+<h2><span class="no">9</span>已知限制</h2>
+<ul>
+  <li>Cloud v3 只有 mock 覆盖；公司当前是 Server/DC，真实回归走 API 2。</li>
+  <li>worklog 拉取是每个命中 issue 一次请求（N+1）；34 条规模可接受，任务量大时需增量优化。</li>
+  <li>worklog 删除对账依赖全量同步；增量依赖 issue 的 updated 变化。</li>
+  <li>Jira 任务字段全部只读，不支持本地排期覆盖；如需要后续加“本地覆盖”开关。</li>
+  <li>若同一任务在 Jira 侧有大量 worklog（超过分页上限），本次跳过对账并告警。</li>
+</ul>
+
+<h2><span class="no">10</span>阶段状态</h2>
+<table>
+  <tr><th>阶段</th><th>内容</th><th>状态</th></tr>
+  <tr><td>Phase 1</td><td>Jira 任务只读同步 + 周/月视图</td><td><span class="tag ok">已完成</span></td></tr>
+  <tr><td>Phase 2A</td><td>Jira worklog 只读镜像 + 任务分类 + 旧数据兼容</td><td><span class="tag ok">已完成</span></td></tr>
+  <tr><td>Phase 2B</td><td>本地 worklog 回写 Jira（显式确认、幂等 worklog id）</td><td><span class="tag warn">后续</span></td></tr>
+  <tr><td>Linear 接入</td><td>个人任务同步到 NoteVault</td><td><span class="tag bad">不做</span>（个人任务只留 Linear）</td></tr>
+  <tr><td>Agent 收件箱 / MCP</td><td>Agent 读写 NoteVault 任务</td><td><span class="tag warn">按需</span></td></tr>
+</table>
+
+<h2><span class="no">11</span>验收与测试</h2>
+<ul>
+  <li><code>npm run typecheck</code> / <code>npm run build</code> 通过；</li>
+  <li><code>npx vitest run</code>：31 个文件 / 219 项通过；</li>
+  <li><code>cd src-tauri &amp;&amp; cargo run -- --smoke</code>：34 项通过；</li>
+  <li>Web 浅色/深色：周视图、Jira 只读详情、手动任务可编辑详情、设置页、月视图；</li>
+  <li>worklog 拉取在公司 Server/DC 上建议再执行一次“立即同步”实测。</li>
+</ul>
+
+<hr>
+<p class="footnote">相关文档：<a href="10-任务同步与工具定位分析.html">docs/10 · 任务同步与工具定位分析</a>（早期分析稿，最终决策以本文和 docs/10 顶部决策卡为准）。</p>
+
+</main>
+</body>
+</html>

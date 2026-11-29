@@ -109,6 +109,7 @@ export const api = {
   jiraTest: () => call<JiraTestResult>("jira_test"),
   jiraSync: (full = false) => call<JiraSyncResult>("jira_sync", { full }),
   jiraStatus: () => call<JiraSyncStatus>("jira_status"),
+  jiraArchiveMissing: () => call<number>("jira_archive_missing"),
 
   // 项目管理
   projectList: () => call<Project[]>("project_list"),

@@ -1,6 +1,7 @@
 import type { JiraConfigView } from "../../../../shared/types";
 import type { TaskPriority, TaskStatus } from "../../types";
 import type {
+  JiraCurrentUser,
   JiraIssue,
   JiraSearchResponse,
   JiraTestResult,
@@ -292,6 +293,26 @@ export async function fetchIssues(
   }
 
   return { issues: [...byKey.values()], warnings };
+}
+
+export async function fetchCurrentUser(
+  transport: JiraTransport,
+  cfg: JiraConfigView
+): Promise<JiraCurrentUser> {
+  const res = await transport.request({ path: `/rest/api/${apiVersionOf(cfg)}/myself` });
+  if (res.status !== 200) throw new Error(httpMessage(res.status, res.body));
+  let data: JiraCurrentUser & { emailAddress?: string };
+  try {
+    data = JSON.parse(res.body) as JiraCurrentUser & { emailAddress?: string };
+  } catch {
+    throw new Error("Jira 用户信息不是合法 JSON");
+  }
+  return {
+    name: data.name,
+    key: data.key,
+    accountId: data.accountId,
+    displayName: data.displayName || data.name || data.emailAddress,
+  };
 }
 
 export async function testConnection(

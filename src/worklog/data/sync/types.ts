@@ -49,6 +49,45 @@ export interface JiraSearchResponse {
   errors?: Record<string, string>;
 }
 
+export interface JiraWorklogAuthor {
+  name?: string;
+  key?: string;
+  accountId?: string;
+  displayName?: string;
+}
+
+export interface JiraWorklog {
+  id?: string;
+  author?: JiraWorklogAuthor;
+  comment?: unknown;
+  started?: string;
+  timeSpentSeconds?: number;
+  updated?: string;
+}
+
+export interface JiraWorklogResponse {
+  startAt?: number;
+  maxResults?: number;
+  total?: number;
+  worklogs?: JiraWorklog[];
+}
+
+export interface JiraCurrentUser {
+  name?: string;
+  key?: string;
+  accountId?: string;
+  displayName?: string;
+}
+
+/** Jira worklog → 本地只读工作条目 */
+export interface MappedJiraWorklog {
+  externalId: string;
+  entryDate: string;
+  content: string;
+  effortHours: number;
+  externalUpdated: string | null;
+}
+
 /** 映射后的任务：只包含可写入本地 task 的字段 */
 export interface MappedJiraIssue {
   externalSource: "jira";
@@ -78,6 +117,10 @@ export interface JiraSyncResult {
   updated: number;
   skipped: number;
   missing: number;
+  /** Jira worklog 镜像写入统计 */
+  worklogsAdded: number;
+  worklogsUpdated: number;
+  worklogsRemoved: number;
   warnings: string[];
   error?: string;
 }

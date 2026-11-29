@@ -118,7 +118,8 @@ export function WeekViewPage() {
         {visibleData && <JiraTodoLane tasks={visibleData.externalUnscheduled} />}
         {visibleData && visibleData.rows.length > 0 && (
           <div className="mt-2 px-1 text-[11px] leading-5 text-gray-400">
-            色块 = 当天有工作记录（只涂实际工作的天）；悬浮任一色块可高亮该任务的全部参与日期；点击色块进入任务详情，点击空白格直接补记录；浅蓝虚线为期望时间窗。
+            色块 = 当天有工作记录（只涂实际工作的天）；悬浮任一色块可高亮该任务的全部参与日期；点击色块进入任务详情；
+            手动任务的空白格可直接补记录，Jira 任务工时请在 Jira 记录；浅蓝虚线为期望时间窗。
           </div>
         )}
       </div>

@@ -136,3 +136,21 @@ CREATE UNIQUE INDEX idx_task_external
 CREATE INDEX idx_task_external_state
   ON task(external_source, external_missing, status);
 `;
+
+/**
+ * 0010：工作记录来源（Jira worklog 只读镜像）
+ * - Jira 同步任务的工时只来自 Jira worklog；本地不新增记录
+ * - 手动任务的记录保持 entry_source='local'
+ * - 旧记录默认 local，不受影响
+ */
+export const MIGRATION_10 = `
+ALTER TABLE work_entry ADD COLUMN entry_source TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE work_entry ADD COLUMN external_worklog_id TEXT;
+ALTER TABLE work_entry ADD COLUMN external_updated TEXT;
+
+CREATE UNIQUE INDEX idx_entry_external
+  ON work_entry(entry_source, external_worklog_id)
+  WHERE external_worklog_id IS NOT NULL;
+CREATE INDEX idx_entry_task_source
+  ON work_entry(task_id, entry_source);
+`;

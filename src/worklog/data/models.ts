@@ -63,6 +63,9 @@ export interface EntryRow {
   effort_hours: number | null;
   created_at: string;
   updated_at: string;
+  entry_source: string | null;
+  external_worklog_id: string | null;
+  external_updated: string | null;
 }
 
 export function rowToTask(r: TaskRow): Task {
@@ -110,6 +113,9 @@ export function rowToEntry(r: EntryRow): WorkEntry {
     effortHours: r.effort_hours,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    entrySource: r.entry_source === "jira" ? "jira" : "local",
+    externalWorklogId: r.external_worklog_id ?? null,
+    externalUpdated: r.external_updated ?? null,
   };
 }
 

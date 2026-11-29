@@ -151,8 +151,14 @@ export function WeekGrid({
                 meta.isWorkday;
               const effortSum = cell.entries.reduce((acc, e) => acc + (e.effortHours ?? 0), 0);
               const bucket = effortBucket(effortSum || null);
+              const isJiraTask = row.task.externalSource === "jira";
               const tooltip = cell.entries
-                .map((e) => `${e.effortHours != null ? `[${fmtHours(e.effortHours)}] ` : ""}${e.snippet}`)
+                .map(
+                  (e) =>
+                    `${e.entrySource === "jira" ? "[Jira] " : ""}${
+                      e.effortHours != null ? `[${fmtHours(e.effortHours)}] ` : ""
+                    }${e.snippet}`
+                )
                 .join("\n");
               // 浅色块上用深色文字保证可读
               const textColor =
@@ -172,9 +178,15 @@ export function WeekGrid({
                   } ${isToday && meta.isWorkday ? "bg-blue-50/30" : ""} ${
                     hasEntries ? "cursor-pointer" : "cursor-pointer hover:bg-blue-50/60"
                   }`}
-                  title={hasEntries ? tooltip : "点击补记录"}
+                  title={
+                    hasEntries
+                      ? tooltip
+                      : isJiraTask
+                        ? "Jira 任务：工时请在 Jira 记录，同步后显示"
+                        : "点击补记录"
+                  }
                   onClick={() => {
-                    if (hasEntries) openTask(row.task.id, cell.date);
+                    if (hasEntries || isJiraTask) openTask(row.task.id, cell.date);
                     else openEntryEditor({ taskId: row.task.id, date: cell.date, entry: null });
                   }}
                 >

@@ -10,6 +10,7 @@ import {
   MIGRATION_7,
   MIGRATION_8,
   MIGRATION_9,
+  MIGRATION_10,
 } from "./schema";
 
 let sqlPromise: Promise<SqlJsStatic> | null = null;
@@ -47,6 +48,7 @@ export const MIGRATIONS: string[] = [
   MIGRATION_7,
   MIGRATION_8,
   MIGRATION_9,
+  MIGRATION_10,
 ];
 
 export function migrate(db: Database): void {

@@ -66,8 +66,8 @@ export function TaskListPage() {
             value={source}
             onChange={setSource}
             options={[
-              { value: "", label: "全部来源" },
-              { value: "local", label: "仅本地" },
+              { value: "", label: "全部分类" },
+              { value: "local", label: "手动创建" },
               { value: "jira", label: "Jira 同步" },
             ]}
             className="w-32"

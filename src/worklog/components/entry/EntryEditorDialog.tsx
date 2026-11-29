@@ -30,6 +30,25 @@ export function EntryEditorDialog() {
   if (!editor) return null;
   const isEdit = editor.entry != null;
   const task = taskDetail.data?.task;
+  // 新建：Jira 任务禁止；编辑：只禁止 Jira worklog 镜像，历史本地记录仍可修正
+  const jiraLocked =
+    editor.entry?.entrySource === "jira" || (!isEdit && task?.externalSource === "jira");
+
+  if (jiraLocked) {
+    return (
+      <Modal open onClose={close} title="Jira 任务工时只读">
+        <div className="space-y-3 text-sm text-gray-600">
+          <p>Jira 同步任务的工时以 Jira worklog 为准，本地不能新增或修改记录。</p>
+          <p className="text-xs text-gray-400">请在 Jira 中登记工时，同步后会自动显示在这里。</p>
+          <div className="flex justify-end">
+            <button onClick={close} className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
+              知道了
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   const save = async () => {
     const effortHours = effort.trim() === "" ? null : Number(effort);

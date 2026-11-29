@@ -8,6 +8,9 @@ export type TaskStatus = "todo" | "in_progress" | "on_hold" | "done" | "cancelle
 /** 外部任务来源（只读同步）；本地任务为 null */
 export type ExternalSource = "jira" | "linear" | "github";
 
+/** 工作记录来源：本地记录 / Jira worklog 只读镜像 */
+export type EntrySource = "local" | "jira";
+
 export interface TaskTypeDefinition {
   id: string;
   label: string;
@@ -64,6 +67,11 @@ export interface WorkEntry {
   effortHours: number | null;
   createdAt: string;
   updatedAt: string;
+  /** local = 本地记录；jira = Jira worklog 只读镜像 */
+  entrySource: EntrySource;
+  /** Jira worklog id（entrySource='jira' 时用于幂等） */
+  externalWorklogId: string | null;
+  externalUpdated: string | null;
 }
 
 export interface TaskStats {
@@ -89,6 +97,7 @@ export interface EntrySummary {
   id: number;
   snippet: string;
   effortHours: number | null;
+  entrySource: EntrySource;
 }
 
 export interface WeekCell {

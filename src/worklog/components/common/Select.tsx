@@ -11,6 +11,7 @@ interface SelectProps {
   onChange: (value: string) => void;
   className?: string;
   placeholder?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -19,7 +20,7 @@ interface SelectProps {
  * - 展开带动画；支持 Esc 关闭、方向键选择、点击外部关闭；
  * - 选中项高亮并带对勾。
  */
-export function Select({ value, options, onChange, className = "", placeholder = "请选择" }: SelectProps) {
+export function Select({ value, options, onChange, className = "", placeholder = "请选择", disabled = false }: SelectProps) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -99,8 +100,9 @@ export function Select({ value, options, onChange, className = "", placeholder =
       <button
         ref={btnRef}
         type="button"
-        onClick={() => (open ? setOpen(false) : openPopup())}
-        className={`flex items-center justify-between gap-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 transition-colors hover:border-blue-400 focus:border-blue-500 focus:outline-none ${className}`}
+        disabled={disabled}
+        onClick={() => (disabled ? undefined : open ? setOpen(false) : openPopup())}
+        className={`flex items-center justify-between gap-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 transition-colors hover:border-blue-400 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       >
         <span className="truncate">{selected?.label ?? placeholder}</span>
         <svg

@@ -875,12 +875,51 @@ export class DataService {
         .filter((m) => m.externalId !== "");
       const applied = jiraSyncMod.applyJiraSync(this.db, mapped, { full });
 
+      // Jira 工时：只镜像当前登录用户的 worklog；失败不阻塞任务同步
+      let worklogsAdded = 0;
+      let worklogsUpdated = 0;
+      let worklogsRemoved = 0;
+      if (issues.length > 0) {
+        let me: jiraSyncMod.JiraCurrentUser | null = null;
+        try {
+          me = await jiraSyncMod.fetchCurrentUser(transport, cfg);
+        } catch (e) {
+          warnings.push(`Jira 工时同步跳过：无法获取当前用户（${jiraSyncMod.errText(e)}）`);
+        }
+        if (me) {
+          for (const issue of issues) {
+            const key = (issue.key ?? "").trim();
+            if (!key) continue;
+            const taskRow = q<{ id: number }>(
+              this.db,
+              "SELECT id FROM task WHERE external_source = 'jira' AND external_id = ?",
+              [key]
+            )[0];
+            if (!taskRow) continue;
+            try {
+              const worklogs = await jiraSyncMod.fetchIssueWorklogs(transport, cfg, key, me);
+              const r = jiraSyncMod.applyIssueWorklogs(this.db, Number(taskRow.id), worklogs, {
+                reconcile: true,
+              });
+              worklogsAdded += r.added;
+              worklogsUpdated += r.updated;
+              worklogsRemoved += r.removed;
+            } catch (e) {
+              warnings.push(`工时同步失败（${key}）：${jiraSyncMod.errText(e)}`);
+            }
+          }
+        }
+      }
+
       const result: jiraSyncMod.JiraSyncResult = {
         ok: true,
         at,
         full,
         fetched: mapped.length,
         ...applied,
+        worklogsAdded,
+        worklogsUpdated,
+        worklogsRemoved,
         warnings,
       };
       settingsMod.setSetting(this.db, "jira_last_sync", at);
@@ -897,6 +936,9 @@ export class DataService {
         updated: 0,
         skipped: 0,
         missing: 0,
+        worklogsAdded: 0,
+        worklogsUpdated: 0,
+        worklogsRemoved: 0,
         warnings: [],
         error: jiraSyncMod.errText(e),
       };
@@ -1001,9 +1043,22 @@ export class DataService {
         const r = e as Record<string, unknown>;
         run(
           this.db,
-          `INSERT INTO work_entry (id, task_id, entry_date, content, effort_hours, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?)`,
-          [r.id, r.task_id ?? null, r.entry_date, r.content, r.effort_hours ?? null, r.created_at, r.updated_at]
+          `INSERT INTO work_entry (
+             id, task_id, entry_date, content, effort_hours, created_at, updated_at,
+             entry_source, external_worklog_id, external_updated
+           ) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+          [
+            r.id,
+            r.task_id ?? null,
+            r.entry_date,
+            r.content,
+            r.effort_hours ?? null,
+            r.created_at,
+            r.updated_at,
+            r.entry_source === "jira" ? "jira" : "local",
+            r.external_worklog_id ?? null,
+            r.external_updated ?? null,
+          ]
         );
       }
       for (const n of data.notes ?? []) {

@@ -2,16 +2,14 @@ import type { Task } from "../../types";
 import { useUi } from "../../stores/ui";
 import { useTaskTypes } from "../../queries/hooks";
 import { DEFAULT_TASK_TYPES, taskTypeColor } from "../../lib/colors";
-import { todayStr } from "../../lib/date";
 import { ExternalBadge } from "../task/ExternalBadge";
 
 /**
  * 周视图补充区：外部来源、没有时间窗的待办。
- * 有截止日期的任务仍由矩阵里的虚线计划条展示，这里只收“未排期”的。
+ * Jira 任务为只读查看，工时从 Jira worklog 同步，不在本地记录。
  */
 export function JiraTodoLane({ tasks }: { tasks: Task[] }) {
   const openTask = useUi((s) => s.openTask);
-  const openEntryEditor = useUi((s) => s.openEntryEditor);
   const taskTypes = useTaskTypes().data ?? DEFAULT_TASK_TYPES;
 
   if (tasks.length === 0) return null;
@@ -22,7 +20,7 @@ export function JiraTodoLane({ tasks }: { tasks: Task[] }) {
         <span className="text-xs font-semibold text-gray-600">Jira 待办（未排期）</span>
         <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">{tasks.length}</span>
         <span className="text-[11px] text-gray-400">
-          有截止日期的任务会直接显示在上方矩阵的虚线计划条中；这里点击“开始记录”可直接补一条工作记录
+          有截止日期的任务会直接显示在上方矩阵的虚线计划条中；Jira 工时请在 Jira 记录，同步后显示
         </span>
       </div>
       <div className="divide-y divide-gray-100">
@@ -43,10 +41,10 @@ export function JiraTodoLane({ tasks }: { tasks: Task[] }) {
             <ExternalBadge task={task} />
             <button
               type="button"
-              onClick={() => openEntryEditor({ taskId: task.id, date: todayStr(), entry: null })}
+              onClick={() => openTask(task.id)}
               className="shrink-0 rounded border border-gray-300 px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-50"
             >
-              开始记录
+              查看任务
             </button>
           </div>
         ))}

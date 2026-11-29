@@ -137,6 +137,7 @@ export function TaskDetailPage() {
   };
 
   const deviation = task.estimateDays != null && data.stats.occupiedDays > task.estimateDays;
+  const isJiraTask = task.externalSource === "jira";
 
   return (
     <div className="h-full overflow-auto px-4 py-4">
@@ -152,7 +153,8 @@ export function TaskDetailPage() {
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="flex-1 rounded border border-transparent px-1 py-1 text-lg font-semibold text-gray-900 hover:border-gray-200 focus:border-blue-500 focus:outline-none"
+              disabled={isJiraTask}
+              className="flex-1 rounded border border-transparent px-1 py-1 text-lg font-semibold text-gray-900 hover:border-gray-200 focus:border-blue-500 focus:outline-none disabled:bg-transparent disabled:text-gray-700"
             />
           </div>
 
@@ -160,7 +162,9 @@ export function TaskDetailPage() {
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <ExternalBadge task={task} showParent />
               <span className="text-[11px] text-gray-400">
-                标题 / 状态 / 日期以 Jira 为准，下次同步会覆盖；本地工作记录不受影响
+                {isJiraTask
+                  ? "Jira 同步任务：只读查看，工时以 Jira worklog 为准，本地不新增记录"
+                  : "标题 / 状态 / 日期以源系统为准，下次同步会覆盖"}
               </span>
             </div>
           )}
@@ -180,19 +184,20 @@ export function TaskDetailPage() {
                 onChange={setProjectSel}
                 options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
                 className="mt-1 w-full"
+                disabled={isJiraTask}
               />
             </div>
             <div className="text-xs text-gray-500">
               类型
-              <Select value={type} onChange={setType} options={typeOptions} className="mt-1 w-full" />
+              <Select value={type} onChange={setType} options={typeOptions} className="mt-1 w-full" disabled={isJiraTask} />
             </div>
             <div className="text-xs text-gray-500">
               优先级
-              <Select value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={PRIORITY_OPTIONS} className="mt-1 w-full" />
+              <Select value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={PRIORITY_OPTIONS} className="mt-1 w-full" disabled={isJiraTask} />
             </div>
             <div className="text-xs text-gray-500">
               状态
-              <Select value={status} onChange={(v) => setStatus(v as TaskStatus)} options={STATUS_OPTIONS} className="mt-1 w-full" />
+              <Select value={status} onChange={(v) => setStatus(v as TaskStatus)} options={STATUS_OPTIONS} className="mt-1 w-full" disabled={isJiraTask} />
             </div>
             <label className="text-xs text-gray-500">
               预估工作量（工作日）
@@ -202,17 +207,18 @@ export function TaskDetailPage() {
                 step={0.5}
                 value={estimate}
                 onChange={(e) => setEstimate(e.target.value)}
+                disabled={isJiraTask}
                 placeholder="如 3"
-                className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm disabled:bg-gray-50"
               />
             </label>
             <label className="text-xs text-gray-500">
               期望时间窗 · 开始
-              <input type="date" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
+              <input type="date" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} disabled={isJiraTask} className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm disabled:bg-gray-50" />
             </label>
             <label className="text-xs text-gray-500">
               期望时间窗 · 结束
-              <input type="date" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
+              <input type="date" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} disabled={isJiraTask} className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm disabled:bg-gray-50" />
             </label>
           </div>
 
@@ -244,87 +250,115 @@ export function TaskDetailPage() {
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              readOnly={isJiraTask}
               rows={3}
-              className="mt-1 w-full resize-y rounded border border-gray-200 px-2 py-1.5 text-[13px] focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full resize-y rounded border border-gray-200 px-2 py-1.5 text-[13px] focus:border-blue-500 focus:outline-none read-only:bg-gray-50"
             />
           </label>
 
           <div className="mt-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <button onClick={removeTask} className="text-xs text-gray-400 hover:text-amber-600">
-                取消并归档
-              </button>
-              <button onClick={deleteForever} className="text-xs font-medium text-red-500 hover:text-red-600">
-                永久删除
-              </button>
+              {isJiraTask ? (
+                <span className="text-xs text-gray-400">任务状态请在 Jira 中更新；本地不归档/删除同步任务</span>
+              ) : (
+                <>
+                  <button onClick={removeTask} className="text-xs text-gray-400 hover:text-amber-600">
+                    取消并归档
+                  </button>
+                  <button onClick={deleteForever} className="text-xs font-medium text-red-500 hover:text-red-600">
+                    永久删除
+                  </button>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-2">
-              {savedHint && <span className="text-xs text-green-600">已保存 ✓</span>}
-              <button
-                onClick={() => void save()}
-                disabled={updateMut.isPending}
-                className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                保存修改
-              </button>
+              {isJiraTask ? (
+                <span className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-500">只读 · Jira 同步</span>
+              ) : (
+                <>
+                  {savedHint && <span className="text-xs text-green-600">已保存 ✓</span>}
+                  <button
+                    onClick={() => void save()}
+                    disabled={updateMut.isPending}
+                    className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    保存修改
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        {/* 新增条目 */}
-        <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <div className="mb-2 text-xs font-semibold text-gray-500">记录工作进展（按日期存档，默认今天）</div>
-          <div className="flex gap-2">
-            <input
-              type="date"
-              value={entryDate}
-              onChange={(e) => setEntryDate(e.target.value)}
-              className="w-40 rounded border border-gray-300 px-2 py-1.5 text-sm"
+        {/* 新增条目：Jira 任务只读，工时来自 Jira worklog */}
+        {isJiraTask ? (
+          <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="mb-1 text-xs font-semibold text-gray-500">Jira 工时（只读）</div>
+            <p className="text-xs leading-5 text-gray-400">
+              工时从 Jira worklog 同步，本地不能新增或修改。请在 Jira 中登记工时，下一次同步后显示在这里。
+            </p>
+            <div className="mt-2 text-xs text-gray-500">
+              已同步 {data.days.reduce((n, d) => n + d.entries.filter((e) => e.entrySource === "jira").length, 0)} 条
+              {data.stats.totalHours != null ? ` · 累计 ${fmtHours(data.stats.totalHours)}` : ""}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="mb-2 text-xs font-semibold text-gray-500">记录工作进展（按日期存档，默认今天）</div>
+            <div className="flex gap-2">
+              <input
+                type="date"
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                className="w-40 rounded border border-gray-300 px-2 py-1.5 text-sm"
+              />
+              <span className="self-center text-xs text-gray-400">{entryDate ? weekdayCN(entryDate) : ""}</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={entryEffort}
+                onChange={(e) => setEntryEffort(e.target.value)}
+                placeholder="小时（选填）"
+                className="w-28 rounded border border-gray-300 px-2 py-1.5 text-sm"
+              />
+              {EFFORT_OPTIONS.map((o) => (
+                <button
+                  key={o.v}
+                  onClick={() => setEntryEffort(String(o.v))}
+                  className="rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={entryContent}
+              onChange={(e) => setEntryContent(e.target.value)}
+              rows={4}
+              placeholder="今天做了什么、调查结论、贴 SQL / 代码…（支持 Markdown）"
+              className="mt-2 w-full resize-y rounded border border-gray-300 px-2 py-1.5 font-mono text-[13px] focus:border-blue-500 focus:outline-none"
             />
-            <span className="self-center text-xs text-gray-400">{entryDate ? weekdayCN(entryDate) : ""}</span>
-            <input
-              type="number"
-              min={0}
-              step={0.5}
-              value={entryEffort}
-              onChange={(e) => setEntryEffort(e.target.value)}
-              placeholder="小时（选填）"
-              className="w-28 rounded border border-gray-300 px-2 py-1.5 text-sm"
-            />
-            {EFFORT_OPTIONS.map((o) => (
+            <div className="mt-2 flex justify-end">
               <button
-                key={o.v}
-                onClick={() => setEntryEffort(String(o.v))}
-                className="rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                onClick={() => void addEntry()}
+                disabled={entryMut.isPending}
+                className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >
-                {o.label}
+                保存记录
               </button>
-            ))}
+            </div>
           </div>
-          <textarea
-            value={entryContent}
-            onChange={(e) => setEntryContent(e.target.value)}
-            rows={4}
-            placeholder="今天做了什么、调查结论、贴 SQL / 代码…（支持 Markdown）"
-            className="mt-2 w-full resize-y rounded border border-gray-300 px-2 py-1.5 font-mono text-[13px] focus:border-blue-500 focus:outline-none"
-          />
-          <div className="mt-2 flex justify-end">
-            <button
-              onClick={() => void addEntry()}
-              disabled={entryMut.isPending}
-              className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              保存记录
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* 历史条目（按日期倒序） */}
         <div className="mt-4">
-          <div className="mb-2 text-xs font-semibold text-gray-500">工作记录 · 按日期</div>
+          <div className="mb-2 text-xs font-semibold text-gray-500">
+            {isJiraTask ? "Jira 工时 · 按日期" : "工作记录 · 按日期"}
+          </div>
           {data.days.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-300 bg-white py-10 text-center text-sm text-gray-400">
-              还没有工作记录
+              {isJiraTask ? "还没有 Jira 工时记录，同步后显示" : "还没有工作记录"}
             </div>
           ) : (
             <div className="space-y-3">

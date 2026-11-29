@@ -140,7 +140,7 @@ export function SettingsPage() {
           <h2 className="mb-1 text-sm font-semibold text-gray-700">Jira 同步（只读）</h2>
           <p className="mb-3 text-xs leading-5 text-gray-400">
             把公司 Jira 中分配给你的子任务 / Bug 导入任务列表、周视图与月视图；只读，不回写 Jira。
-            同步后很少需要手动建任务，但离线 / 临时任务仍可手动创建。
+            Jira 任务的工时从 Jira worklog 同步，本地只读；手动任务 / 待办仍可在本地记录。
           </p>
           <JiraSection />
         </section>
@@ -607,6 +607,11 @@ function JiraSection() {
       await reload();
       const lines = [`拉取 ${r.fetched} 条`, `新增 ${r.created}`, `更新 ${r.updated}`, `跳过 ${r.skipped}`];
       if (r.missing) lines.push(`标记消失 ${r.missing}`);
+      if (r.worklogsAdded || r.worklogsUpdated || r.worklogsRemoved) {
+        lines.push(
+          `Jira 工时 +${r.worklogsAdded ?? 0}/~${r.worklogsUpdated ?? 0}/-${r.worklogsRemoved ?? 0}`
+        );
+      }
       if (r.warnings.length) lines.push(`警告：${r.warnings.join("；")}`);
       window.alert(`同步完成：${lines.join("，")}`);
     } catch (e) {
@@ -773,6 +778,14 @@ function JiraSection() {
             {status.lastResult.ok
               ? `拉取 ${status.lastResult.fetched} · 新增 ${status.lastResult.created} · 更新 ${status.lastResult.updated} · 跳过 ${status.lastResult.skipped}${
                   status.lastResult.missing ? ` · 消失 ${status.lastResult.missing}` : ""
+                }${
+                  status.lastResult.worklogsAdded ||
+                  status.lastResult.worklogsUpdated ||
+                  status.lastResult.worklogsRemoved
+                    ? ` · 工时 +${status.lastResult.worklogsAdded ?? 0}/~${
+                        status.lastResult.worklogsUpdated ?? 0
+                      }/-${status.lastResult.worklogsRemoved ?? 0}`
+                    : ""
                 }`
               : `失败：${status.lastResult.error ?? "未知错误"}`}
           </span>

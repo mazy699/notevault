@@ -17,18 +17,23 @@
 | --- | --- | --- | --- | --- |
 | `main` | — | — | 永久 | 随时可发布；只接受 PR；禁直推/强推；tag 只打在这里 |
 | `feature/<短主题>` | `main` | `main` | 3 天 | 新功能；合并后立即删除 |
-| `fix/<短主题>` | `main` | `main` | 1 天 | 普通修复；紧急修复也走这条，只是不等发布窗口 |
+| `fix/<短主题>` | `main`（冻结期：`release/X.Y`） | `main`（冻结期：`release/X.Y`） | 1 天 | 普通修复；冻结期修 release 的问题；紧急修复也走这条 |
 | `docs/<短主题>` | `main` | `main` | 3 天 | 文档、AGENTS.md、分析稿；同样走 PR |
-| `chore/release-vX.Y.Z` | `main` | `main` | 1 天 | 版本号 + 发布说明；合并后打 tag |
-| `release/X.Y` | `main` | `main` | 2 周 | **仅冻结期**；只收修复；验证完合回 main、打 tag、删除 |
+| `chore/release-vX.Y.Z` | `main` | `main` | 1 天 | 版本号 + 发布说明；合并后进入发布验证，通过再打 tag |
+| `release/X.Y` | `main` | `main` | 2 周 | **仅冻结期**；只收修复；合回 main、构建通过后打 tag、删除 |
+
+> **冻结期例外**：`fix/*` 从 `release/X.Y` 拉出并合回 `release/X.Y`；
+> 冻结结束后 `release/X.Y` 整体合回 `main`。这是 1.2.2 的唯一例外。
 
 ### 1.2 硬性规则
 
 1. **禁止直接在 `main` 开发**（包括文档/配置类改动），`main` 只接受 PR 合并。
-2. **一切从 `main` 拉，合回 `main`**；不存在"先合 dev"。
+2. **一切从 `main` 拉，合回 `main`**；不存在“先合 dev”。
+   唯一例外：冻结期的 `fix/*` 从 `release/X.Y` 拉、合回 `release/X.Y`（见 1.4）。
 3. **分支短命**：目标 1 天，上限见上表；超期说明任务太大，拆成可独立合并的小步。
 4. **每日同步**：`git fetch origin && git rebase origin/main`（替代回流下发）；
-   只允许对自己的分支 `git push --force-with-lease`，禁止强推共享分支。
+   仅限自己名下、未合并的短命分支；推送后用 `git push --force-with-lease`。
+   禁止对 `main`、`release/X.Y` 或他人分支 rebase / 强推。
 5. **合并方式统一** `gh pr merge <PR号> --merge`，不混用 squash / rebase。
 6. **tag 只打在 `main` 上**，语义化 `vX.Y.Z`；已发布 tag 不得移动或删除。
 7. **合并即删分支**：远端由 GitHub 的 “Automatically delete head branches” 自动删除；
@@ -41,15 +46,15 @@
 
 1. `git switch main && git pull --ff-only`，确认基于最新 `main`。
 2. `git switch -c feature/<短主题>`（修复用 `fix/`，文档用 `docs/`）。
-3. 小步提交；每天 rebase `origin/main`。
+3. 小步提交；每天 rebase `origin/main`（仅限自己的未合并分支，见 5.1 豁免）。
 4. 跑门禁（第 4 节），全绿才继续。
 5. 推送并创建 PR：`gh pr create --base main --head <分支>`；
    说明中写清 **变更内容、验证结果、影响面**。
 6. **创建 PR 后停下**：交付 PR 链接、变更摘要、门禁结果与风险，等待用户确认；
    用户明确确认后再 `gh pr merge <PR号> --merge`。Agent 不得自行合并（见 5.1）。
-7. 合并后 `git switch main && git fetch origin && git reset --hard origin/main`
-   （先确认工作区没有未提交改动），再删除本地特性分支并 `git fetch --prune`
-   （远端头分支已由 GitHub 在合并时自动删除）。
+7. 合并后同步 main：`git switch main && git fetch origin && git merge --ff-only origin/main`
+   （拒绝 fast-forward 说明本地 main 有分叉，停下排查，不要强推或 reset）；
+   再删除本地特性分支并 `git fetch --prune`（远端头分支已由 GitHub 自动删除）。
 
 ### 1.4 发布
 
@@ -59,22 +64,34 @@
 2. 从 `main` 拉 `chore/release-vX.Y.Z`，更新版本号
    （`package.json`、`src-tauri/Cargo.toml`、`tauri.conf.json`）并写
    `docs/release-notes-vX.Y.Z.md`。
-3. PR → **用户确认** → 合并 `main`。
-4. **用户确认发布后**，在 `main` 打 tag 并推送：
+3. PR → **用户确认** → 合并 `main`，记录合并后的 commit SHA。
+4. **先验证，后打 tag**：全量门禁（4.1）→ `npm run build` → `npx tauri build`
+   → 打包 → 安装包本机冒烟 → checksums 校验。
+5. 验证全部通过后，**用户确认发布**，再在 `main` 打 tag 并推送
+   （确认 HEAD 仍是第 4 步构建的提交，SHA 未变）：
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`。
-5. 全量门禁 → `npx tauri build` → 打包 → `gh release create`。
-6. **Release 发布需用户明确确认后执行。**
+6. `gh release create` 上传产物。
+7. **tag 是发布的最后一步**：门禁或构建失败时不得打 tag；已推送的 tag 不移动、不删除。
 
 **冻结发布（仅当发布昂贵时）**
 
 触发条件（任一）：安装包需人工验证、杀软/商店审核、停机或数据迁移、外部验收。
-从 `main` 拉 `release/X.Y` → 只收修复 → 逐项验证 → **用户确认** → 合回 `main` →
-在 **main** 打 tag → 构建发布 → 删除 `release/X.Y`。
+
+1. 从 `main` 拉 `release/X.Y`。
+2. 修复分支 `fix/*` 从 `release/X.Y` 拉出，合回 `release/X.Y`（1.2.2 的唯一例外）。
+3. 逐项验证（安装 / 杀软 / 双端回归）。
+4. **用户确认** → `release/X.Y` 合回 `main`。
+5. 全量门禁 + `npx tauri build` + 安装冒烟 + checksums。
+6. **用户确认发布** → 在 `main` 打 tag → `gh release create`。
+7. 删除 `release/X.Y`。
+
+若已发布版本需要紧急修复，走 1.5 的 patch 发布，不要在冻结分支上叠加两个版本。
 
 ### 1.5 紧急修复
 
 `fix/<短主题>` 从 `main` 拉出 → 门禁 → PR → **用户确认** → 合并 →
-**立即**打 patch tag 并发布。不设独立 hotfix 分支类型；紧急与否只影响"是否等发布窗口"。
+构建验证通过后再打 patch tag 并发布。不设独立 hotfix 分支类型；
+紧急与否只影响"是否等发布窗口"。
 
 ### 1.6 分支保护（GitHub 设置）
 
@@ -121,7 +138,7 @@ Web 端不随 Release 发布，使用 `重新构建并启动NoteVault-Web版.bat
 | 单元测试 | `npx vitest run` | 全部通过 | 代码改动（每个 PR） |
 | 桌面冒烟 | `cd src-tauri && cargo run -- --smoke` | 34 项全部通过 | 改 Rust / 宿主 / 命令契约 |
 | Rust 单测 | `cd src-tauri && cargo test --lib` | 全部通过 | 改 Rust 逻辑 |
-| 命令契约 | 检查 `shared/types.ts`、`src/api/client.ts`、`web/server.ts`、`src-tauri/src/api.rs` | 三处登记（四个文件）一致，参数与返回结构相同 | 新增/修改命令 |
+| 命令契约 | 检查 `shared/types.ts`、`src/api/client.ts`、`web/server.ts`、`src-tauri/src/api.rs` | 三处登记一致（双宿主路由含 2 个文件） | 新增/修改命令 |
 | UI 验收 | Web 与桌面端实测 + 深浅主题截图目检 | 无样式/布局回归，其他工作台不受影响 | 改 UI |
 | 工作台回归 | 读取 / 对比 / 密码 / 工作日志 / 常用语 | 功能正常 | 改 UI 或公共组件 |
 
@@ -144,8 +161,8 @@ checksums 校验。产物固定包含：portable exe、setup exe、WebView2Loade
 - 涉及危险操作（删除/覆盖数据、改用户配置）先确认再执行。
 - 不提交构建产物（`release/`、`dist/`、`out-web/`、`node_modules/` 已忽略）；
   `.wl-testdata/` 为本地测试数据，禁止提交真实用户数据或密钥。
-- 破坏性/对外操作（合并 PR、打 tag、发布 Release、强推、删除远程分支）
-  必须先获得用户确认。
+- 破坏性/对外操作（合并 PR、打 tag、发布 Release、强推共享分支、删除远程分支）
+  必须先获得用户确认；自己未合并短命分支的 `--force-with-lease` 除外（见 5.1）。
 
 ## 5. Agent 开发规范
 
@@ -156,15 +173,24 @@ checksums 校验。产物固定包含：portable exe、setup exe、WebView2Loade
 - **合并 PR**：创建 PR 后必须停下，交付链接、变更摘要、门禁结果与风险，等待用户明确确认。
   禁止 `gh pr merge --auto` / `--admin`，禁止开启 GitHub Auto-merge，禁止代替用户点击确认。
 - **打 tag 与发布 Release**：属于发布动作，需用户明确确认。
-- **强推、删除远程分支、改写已推送历史**（`push --force`、rebase 已推送分支、
-  `commit --amend` 已推送提交）。
+- **改写共享分支的已推送历史**：对 `main`、`release/X.Y`、他人分支执行
+  `rebase` / `commit --amend` / `push --force`。
+- **删除远程分支**：已合并的远端头分支由 GitHub 自动删除，无需手动操作。
 - **删除/覆盖用户数据、修改用户配置、清理未提交改动**
   （`reset --hard`、`checkout --`、`clean -fd`）。
 - **安装全局工具、修改系统配置、把仓库内容外发**。
 
+**明确豁免（不属于红线）**：
+
+- 对自己名下、**未合并**的短命分支（`feature/*`、`fix/*`、`docs/*`）执行
+  `git rebase origin/main`，再用 `git push --force-with-lease` 同步。
+- 工作区干净时同步 `main` 用 `git merge --ff-only origin/main`；
+  不得用 `reset --hard` 掩盖分叉。
+
 ### 5.2 分支与提交
 
 - 每个任务单独分支，不得直推 `main`，不得跨任务复用；合并后删除。
+- 一个分支只对应一个 PR；合并后不复用分支名（远端头分支已被自动删除）。
 - 用户合并 PR 后，Agent 可删除对应的本地分支并执行 `git fetch --prune`；
   远端分支由 GitHub 自动删除，Agent 不得手动删除远端分支（见 5.1）。
 - 不得创建 `dev`、`test`、常驻 `release` 或每周 `release` 分支。
@@ -205,5 +231,5 @@ checksums 校验。产物固定包含：portable exe、setup exe、WebView2Loade
 - 需要长期并行维护多个已发布版本；
 - 存在外部验收或应用商店审核冻结。
 
-即使满足，也优先使用**有退出条件**的分支（`release/X.Y`、`next`），
-而不是常驻 `dev`。分支数量不体现专业度，能一条主线说清楚的项目就是好流程。
+即使满足，也优先使用**有退出条件**的分支（`release/X.Y`、大版本并行用的 `next`——
+合并回 `main` 后删除），而不是常驻 `dev`。分支数量不体现专业度，能一条主线说清楚的项目就是好流程。

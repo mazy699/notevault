@@ -180,7 +180,7 @@
   <rect class="tagbg" x="752" y="24" width="62" height="18" rx="5"/>
   <text class="tagtx" x="760" y="37">v1.5.0</text>
 </svg>
-<p class="legend"><span class="k">读法</span>：日常只有 main 一条线；feature 从 main 拉出、合回 main、立即删除。只有需要冻结时，才从 main 切 <code>release/X.Y</code>，只收修复，验证完合回 main、在 <b>main 上</b>打 tag、删除分支。</p>
+<p class="legend"><span class="k">读法</span>：日常只有 main 一条线；feature 从 main 拉出、合回 main、立即删除。只有需要冻结时，才从 main 切 <code>release/X.Y</code>，只收修复；冻结期的修复分支从 <b>release/X.Y</b> 拉出并合回它（唯一例外），验证完整体合回 main、在 <b>main 上</b>打 tag、删除分支。</p>
 
 <table>
   <tr>
@@ -206,10 +206,10 @@
   </tr>
   <tr>
     <td><code>fix/&lt;主题&gt;</code></td>
-    <td>main</td>
-    <td>main</td>
+    <td>main（冻结期 release/X.Y）</td>
+    <td>main（冻结期 release/X.Y）</td>
     <td>≤ 1 天</td>
-    <td>普通修复；紧急修复也走这条，只是不等发布窗口</td>
+    <td>普通修复；冻结期修 release；紧急修复也不等窗口</td>
   </tr>
   <tr>
     <td><code>docs/&lt;主题&gt;</code></td>
@@ -253,23 +253,23 @@
     <div class="flow-label">发布</div>
     <div class="node"><b>到窗口</b><span>周五，或攒够一批</span></div>
     <div class="arr">→</div>
-    <div class="node"><b>版本号 PR</b><span><code>chore/release-vX.Y.Z</code></span></div>
+    <div class="node"><b>版本号 PR</b><span><code>chore/release-vX.Y.Z</code>，确认后合并</span></div>
     <div class="arr">→</div>
-    <div class="node"><b>在 main 打 tag</b><span><code>vX.Y.Z</code></span></div>
+    <div class="node"><b>全量门禁 + 构建</b><span>安装冒烟 + checksums</span></div>
     <div class="arr">→</div>
-    <div class="node"><b>构建 + Release</b><span>产物 + checksums + 发布说明</span></div>
+    <div class="node"><b>确认后打 tag</b><span>再 <code>gh release</code></span></div>
   </div>
   <div class="flow-row">
     <div class="flow-label">冻结</div>
     <div class="node rel"><b>发布昂贵？</b><span>安装包验证 / 审核 / 迁移</span></div>
     <div class="arr">→</div>
-    <div class="node rel"><b>切 release/X.Y</b><span>只收修复，≤ 2 周</span></div>
+    <div class="node rel"><b>切 release/X.Y</b><span>fix 从它拉、合回它</span></div>
     <div class="arr">→</div>
-    <div class="node rel"><b>逐项验证</b><span>安装 / 杀软 / 双端回归</span></div>
+    <div class="node rel"><b>只收修复 + 验证</b><span>安装 / 杀软 / 双端回归</span></div>
     <div class="arr">→</div>
-    <div class="node rel"><b>合回 main</b><span>再打 tag、发布</span></div>
+    <div class="node rel"><b>确认后合回 main</b><span>再全量门禁 + 构建</span></div>
     <div class="arr">→</div>
-    <div class="node rel"><b>删 release</b><span>回到单主干</span></div>
+    <div class="node rel"><b>tag + 删 release</b><span>tag 是最后一步</span></div>
   </div>
 </div>
 <p class="legend"><span class="k">注意</span>：三条链路共用同一个出口——<b>tag 永远打在 main 上</b>。release 分支只是临时验证区，不是发布基准。</p>
@@ -338,18 +338,19 @@
       <li><code>chore/release-vX.Y.Z</code> 从 main 拉出</li>
       <li>改版本号 + 写发布说明</li>
       <li>PR → 用户确认 → 合并 main</li>
-      <li>在 main 打 tag 并推送</li>
-      <li>构建产物 + checksums → <code>gh release</code></li>
+      <li>全量门禁 + 构建 + 安装冒烟 + checksums</li>
+      <li>用户确认 → 在 main 打 tag → <code>gh release</code></li>
     </ol>
-    <p class="footnote">没有 release 分支，多数版本走这条。</p>
+    <p class="footnote">没有 release 分支，多数版本走这条。先验证后打 tag，tag 是最后一步。</p>
   </div>
   <div class="card">
     <h4>冻结发布（按需）</h4>
     <ol>
       <li>从 main 切 <code>release/X.Y</code></li>
-      <li>只收修复，逐项验证</li>
-      <li>验证通过 → 用户确认 → 合回 main</li>
-      <li>在 <b>main</b> 打 tag、发布</li>
+      <li>修复分支从 release 拉、合回 release</li>
+      <li>逐项验证：安装 / 杀软 / 双端回归</li>
+      <li>用户确认 → 合回 main → 全量门禁 + 构建</li>
+      <li>用户确认 → 在 <b>main</b> 打 tag → 发布</li>
       <li>删除 release 分支</li>
     </ol>
     <p class="footnote">适用于桌面安装包验收、杀软误报、大版本上线。</p>
@@ -445,6 +446,7 @@
 
 <div class="card tl">
   <p><b>推荐模型：</b>一条 <code>main</code> 永远可发布；所有改动走 1~3 天的短命分支，过门禁、走 PR、合并即删；发布只在 main 打 tag；只有发布昂贵时才切 ≤ 2 周的 <code>release/X.Y</code> 做冻结。<b>不建 dev、不建 test、不建常驻 release、不做回流。</b></p>
+  <p><b>发布顺序：</b>先全量验证与构建，再打 tag；tag 是最后一步，构建失败不打 tag。</p>
   <p><b>一句话：</b>分支越少越好，寿命越短越好，质量交给门禁，发布交给 tag，合并即删分支。</p>
 </div>
 

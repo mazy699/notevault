@@ -38,7 +38,10 @@ export function DayDetailDrawer() {
   const [effort, setEffort] = useState("");
   const entryMut = useEntryCreate();
   const taskList = useTaskList({});
-  const activeTasks = (taskList.data ?? []).filter((t) => ["todo", "in_progress", "on_hold"].includes(t.status));
+  // Jira 同步任务为只读，不出现在快速记录的任务下拉里
+  const activeTasks = (taskList.data ?? []).filter(
+    (t) => !t.externalSource && ["todo", "in_progress", "on_hold"].includes(t.status)
+  );
 
   const addEntry = async (): Promise<void> => {
     if (!content.trim()) {

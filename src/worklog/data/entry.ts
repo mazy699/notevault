@@ -1,6 +1,6 @@
 import { inTxn, run, type Database } from "./db";
 import { isDateStr, nowStr } from "./dates";
-import { getEntry } from "./models";
+import { getEntry, getTask } from "./models";
 import { autoTransitionOnEntry, insertEntryRaw } from "./task";
 import type { WorkEntry } from "../types";
 
@@ -31,9 +31,16 @@ function validate(input: {
   }
 }
 
-/** 新增工作条目；taskId 为空即"独立记录"。任务产生首条条目时自动流转为进行中 */
+/** 新增工作条目；taskId 为空即"独立记录"。Jira 同步任务为只读，不允许本地新增工时 */
 export function createEntry(db: Database, input: CreateEntryInput): WorkEntry {
   validate(input);
+  if (input.taskId !== null) {
+    const task = getTask(db, input.taskId);
+    if (!task) throw new Error(`任务不存在: ${input.taskId}`);
+    if (task.externalSource === "jira") {
+      throw new Error("Jira 同步任务为只读：工时请在 Jira 记录，同步后会显示在这里");
+    }
+  }
   const content = input.content.trim();
   const now = nowStr();
   let id = 0;
@@ -51,6 +58,9 @@ export function updateEntry(
 ): WorkEntry {
   validate(patch);
   const existing = getEntry(db, entryId);
+  if (existing.entrySource === "jira") {
+    throw new Error("Jira worklog 为只读镜像，不能在本地修改");
+  }
   const entryDate = patch.entryDate ?? existing.entryDate;
   const content = patch.content !== undefined ? patch.content.trim() : existing.content;
   const effortHours = patch.effortHours !== undefined ? patch.effortHours : existing.effortHours;
@@ -63,6 +73,9 @@ export function updateEntry(
 }
 
 export function removeEntry(db: Database, entryId: number): void {
-  getEntry(db, entryId);
+  const existing = getEntry(db, entryId);
+  if (existing.entrySource === "jira") {
+    throw new Error("Jira worklog 为只读镜像，不能在本地删除");
+  }
   run(db, "DELETE FROM work_entry WHERE id = ?", [entryId]);
 }

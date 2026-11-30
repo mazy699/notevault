@@ -113,3 +113,44 @@ ALTER TABLE todo ADD COLUMN linked_at TEXT;
 export const MIGRATION_8 = `
 ALTER TABLE report ADD COLUMN summary_content TEXT NOT NULL DEFAULT '';
 `;
+
+/**
+ * 0009：外部任务来源（Issue #25，Phase 1 只读同步）
+ * - 以 (external_source, external_id) 作为幂等键；本地任务两列为 NULL
+ * - 本地 work_entry 永远不被同步覆盖
+ */
+export const MIGRATION_9 = `
+ALTER TABLE task ADD COLUMN external_source TEXT;
+ALTER TABLE task ADD COLUMN external_id TEXT;
+ALTER TABLE task ADD COLUMN external_url TEXT;
+ALTER TABLE task ADD COLUMN external_parent_key TEXT;
+ALTER TABLE task ADD COLUMN external_parent_summary TEXT;
+ALTER TABLE task ADD COLUMN external_status TEXT;
+ALTER TABLE task ADD COLUMN external_updated TEXT;
+ALTER TABLE task ADD COLUMN external_synced_at TEXT;
+ALTER TABLE task ADD COLUMN external_missing INTEGER NOT NULL DEFAULT 0;
+
+CREATE UNIQUE INDEX idx_task_external
+  ON task(external_source, external_id)
+  WHERE external_id IS NOT NULL;
+CREATE INDEX idx_task_external_state
+  ON task(external_source, external_missing, status);
+`;
+
+/**
+ * 0010：工作记录来源（Jira worklog 只读镜像）
+ * - Jira 同步任务的工时只来自 Jira worklog；本地不新增记录
+ * - 手动任务的记录保持 entry_source='local'
+ * - 旧记录默认 local，不受影响
+ */
+export const MIGRATION_10 = `
+ALTER TABLE work_entry ADD COLUMN entry_source TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE work_entry ADD COLUMN external_worklog_id TEXT;
+ALTER TABLE work_entry ADD COLUMN external_updated TEXT;
+
+CREATE UNIQUE INDEX idx_entry_external
+  ON work_entry(entry_source, external_worklog_id)
+  WHERE external_worklog_id IS NOT NULL;
+CREATE INDEX idx_entry_task_source
+  ON work_entry(task_id, entry_source);
+`;

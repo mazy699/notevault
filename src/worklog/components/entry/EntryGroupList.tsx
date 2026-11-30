@@ -45,21 +45,30 @@ export function EntryGroupList({ groups, bare = false }: { groups: EntryGroup[];
                   {e.effortHours != null && (
                     <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600">{fmtHours(e.effortHours)}</span>
                   )}
-                  {e.entryDate !== e.createdAt.slice(0, 10) && <span className="text-amber-500">补记</span>}
-                  <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    <button
-                      className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-gray-100 hover:text-blue-600"
-                      onClick={() => openEntryEditor({ taskId: e.taskId, date: e.entryDate, entry: e })}
-                    >
-                      编辑
-                    </button>
-                    <button
-                      className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                      onClick={() => remove(e.id)}
-                    >
-                      删除
-                    </button>
-                  </span>
+                  {e.entrySource === "jira" ? (
+                    <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-700">Jira 工时</span>
+                  ) : g.task?.externalSource === "jira" ? (
+                    <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500">本地（历史）</span>
+                  ) : null}
+                  {e.entrySource !== "jira" && e.entryDate !== e.createdAt.slice(0, 10) && (
+                    <span className="text-amber-500">补记</span>
+                  )}
+                  {e.entrySource !== "jira" && (
+                    <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button
+                        className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-gray-100 hover:text-blue-600"
+                        onClick={() => openEntryEditor({ taskId: e.taskId, date: e.entryDate, entry: e })}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                        onClick={() => remove(e.id)}
+                      >
+                        删除
+                      </button>
+                    </span>
+                  )}
                 </div>
                 <MarkdownView text={e.content} />
               </div>

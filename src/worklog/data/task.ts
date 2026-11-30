@@ -1,4 +1,4 @@
-import { inTxn, lastId, q, run, type Database } from "./db";
+import { inTxn, lastId, q, run, scalar, type Database } from "./db";
 import { isDateStr, nowStr, todayStr } from "./dates";
 import {
   rowToTask,
@@ -95,6 +95,9 @@ export function createTask(db: Database, input: CreateTaskInput): Task {
 export function updateTask(db: Database, task: Task): Task {
   const existing = getTask(db, task.id);
   if (!existing) throw new Error(`任务不存在: ${task.id}`);
+  if (existing.externalSource) {
+    throw new Error("Jira 同步任务为只读：任务字段以 Jira 为准，不能在本地修改");
+  }
   const title = (task.title ?? "").trim();
   if (!title) throw new Error("标题不能为空");
   assertTaskType(db, task.type);
@@ -135,6 +138,9 @@ export function setTaskStatus(db: Database, taskId: number, status: string): Tas
   assertEnum(status, TASK_STATUSES, "任务状态");
   const existing = getTask(db, taskId);
   if (!existing) throw new Error(`任务不存在: ${taskId}`);
+  if (existing.externalSource) {
+    throw new Error("Jira 同步任务为只读：状态以 Jira 为准，不能在本地修改");
+  }
   const now = nowStr();
   const completedAt = status === "done" ? existing.completedAt ?? now : null;
   run(db, "UPDATE task SET status = ?, updated_at = ?, completed_at = ? WHERE id = ?", [
@@ -148,7 +154,14 @@ export function setTaskStatus(db: Database, taskId: number, status: string): Tas
 
 /** 软删除：置为 cancelled 归档（默认）；hard=true 物理删除并级联删除条目 */
 export function deleteTask(db: Database, taskId: number, hard: boolean): void {
-  if (!getTask(db, taskId)) throw new Error(`任务不存在: ${taskId}`);
+  const existing = getTask(db, taskId);
+  if (!existing) throw new Error(`任务不存在: ${taskId}`);
+  if (existing.externalSource) {
+    if (hard) throw new Error("Jira 同步任务不能永久删除");
+    if (!existing.externalMissing) {
+      throw new Error("Jira 同步任务不能本地归档；只有 Jira 中已不可见（源缺失）的任务可以归档");
+    }
+  }
   if (hard) {
     inTxn(db, () => {
       run(db, "DELETE FROM work_entry WHERE task_id = ?", [taskId]);
@@ -175,9 +188,9 @@ export function listTasks(db: Database, filter: TaskListFilter = {}): TaskWithSt
     params.push(filter.projectId);
   }
   if (filter.search && filter.search.trim()) {
-    where.push("(t.title LIKE ? OR t.description LIKE ?)");
+    where.push("(t.title LIKE ? OR t.description LIKE ? OR t.external_id LIKE ? OR t.external_parent_key LIKE ?)");
     const kw = `%${filter.search.trim()}%`;
-    params.push(kw, kw);
+    params.push(kw, kw, kw, kw);
   }
   const rows = q<TaskRow & { occupied_days: number; total_hours: number | null; last_activity: string | null }>(
     db,
@@ -220,6 +233,26 @@ export function getTaskDetail(db: Database, taskId: number): TaskDetailData {
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .map(([date, entries]) => ({ date, entries }));
   return { task, stats, days };
+}
+
+/** 批量归档外部源中已不可见（external_missing=1）的任务；只改本地状态，不删除数据 */
+export function archiveMissingExternal(db: Database, source = "jira"): number {
+  const now = nowStr();
+  const count = Number(
+    scalar(
+      db,
+      "SELECT COUNT(*) FROM task WHERE external_source = ? AND external_missing = 1 AND status != 'cancelled'",
+      [source]
+    ) ?? 0
+  );
+  if (count > 0) {
+    run(
+      db,
+      "UPDATE task SET status = 'cancelled', updated_at = ? WHERE external_source = ? AND external_missing = 1 AND status != 'cancelled'",
+      [now, source]
+    );
+  }
+  return count;
 }
 
 /** 业务规则：任务产生首条工作条目时，自动从"待开始"流转为"进行中" */

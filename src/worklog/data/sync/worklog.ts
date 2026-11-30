@@ -51,9 +51,14 @@ export function mapJiraWorklog(raw: JiraWorklog): MappedJiraWorklog | null {
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
   const effortHours = Math.round((seconds / 3600) * 100) / 100;
   if (effortHours <= 0) return null;
+  // 保留 worklog 登记时的钟点，避免详情页显示成“同步时间”
+  const startedAt = /^\d{4}-\d{2}-\d{2}T/.test(started)
+    ? started.replace("T", " ").slice(0, 19)
+    : `${entryDate} 00:00:00`;
   return {
     externalId,
     entryDate,
+    startedAt,
     content: commentText(raw.comment) || DEFAULT_CONTENT,
     effortHours,
     externalUpdated: typeof raw.updated === "string" ? raw.updated : null,
@@ -122,21 +127,38 @@ export function applyIssueWorklogs(
   for (const w of worklogs) byId.set(w.externalId, w);
 
   inTxn(db, () => {
-    const existing = q<{ id: number; external_worklog_id: string }>(
+    const existing = q<{
+      id: number;
+      external_worklog_id: string;
+      entry_date: string;
+      created_at: string;
+      content: string;
+      effort_hours: number | null;
+      external_updated: string | null;
+    }>(
       db,
-      "SELECT id, external_worklog_id FROM work_entry WHERE task_id = ? AND entry_source = 'jira'",
+      `SELECT id, external_worklog_id, entry_date, created_at, content, effort_hours, external_updated
+       FROM work_entry WHERE task_id = ? AND entry_source = 'jira'`,
       [taskId]
     );
-    const existingById = new Map(existing.map((r) => [r.external_worklog_id, Number(r.id)]));
+    const existingById = new Map(existing.map((r) => [r.external_worklog_id, r]));
 
     for (const w of byId.values()) {
-      const id = existingById.get(w.externalId);
-      if (id) {
+      const ex = existingById.get(w.externalId);
+      if (ex) {
+        // 内容完全一致时跳过写入，保证“更新”统计不虚高
+        const changed =
+          ex.entry_date !== w.entryDate ||
+          ex.created_at !== w.startedAt ||
+          ex.content !== w.content ||
+          Number(ex.effort_hours ?? 0) !== w.effortHours ||
+          (ex.external_updated ?? null) !== (w.externalUpdated ?? null);
+        if (!changed) continue;
         run(
           db,
-          `UPDATE work_entry SET entry_date = ?, content = ?, effort_hours = ?,
+          `UPDATE work_entry SET entry_date = ?, created_at = ?, content = ?, effort_hours = ?,
              external_updated = ?, updated_at = ? WHERE id = ?`,
-          [w.entryDate, w.content, w.effortHours, w.externalUpdated, now, id]
+          [w.entryDate, w.startedAt, w.content, w.effortHours, w.externalUpdated, now, Number(ex.id)]
         );
         updated++;
       } else {
@@ -146,7 +168,7 @@ export function applyIssueWorklogs(
              task_id, entry_date, content, effort_hours, entry_source,
              external_worklog_id, external_updated, created_at, updated_at
            ) VALUES (?,?,?,?, 'jira', ?, ?, ?, ?)`,
-          [taskId, w.entryDate, w.content, w.effortHours, w.externalId, w.externalUpdated, now, now]
+          [taskId, w.entryDate, w.content, w.effortHours, w.externalId, w.externalUpdated, w.startedAt, now]
         );
         added++;
       }

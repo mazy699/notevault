@@ -138,7 +138,7 @@ export function TaskListPage() {
                   )}
                 </div>
                 <div className="text-right text-[11px]">
-                  {t.status !== "in_progress" && t.status !== "done" && (
+                  {!t.externalSource && t.status !== "in_progress" && t.status !== "done" && (
                     <div className="mb-1 text-gray-500">
                       {t.status === "todo"
                         ? "待开始"
@@ -154,7 +154,16 @@ export function TaskListPage() {
                     {` / 实际 ${t.occupiedDays} 天`}
                   </div>
                 </div>
-                <QuickStatusActions taskId={t.id} status={t.status} className="justify-self-end" />
+                {t.externalSource ? (
+                  <span
+                    className="justify-self-end rounded bg-gray-100 px-2 py-1 text-[11px] text-gray-500"
+                    title="Jira 同步任务：状态以 Jira 为准，本地只读"
+                  >
+                    {STATUS_OPTIONS.find((o) => o.value === t.status)?.label ?? t.status} · Jira 只读
+                  </span>
+                ) : (
+                  <QuickStatusActions taskId={t.id} status={t.status} className="justify-self-end" />
+                )}
               </div>
             ))}
         </div>

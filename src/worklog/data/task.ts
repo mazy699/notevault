@@ -95,6 +95,9 @@ export function createTask(db: Database, input: CreateTaskInput): Task {
 export function updateTask(db: Database, task: Task): Task {
   const existing = getTask(db, task.id);
   if (!existing) throw new Error(`任务不存在: ${task.id}`);
+  if (existing.externalSource) {
+    throw new Error("Jira 同步任务为只读：任务字段以 Jira 为准，不能在本地修改");
+  }
   const title = (task.title ?? "").trim();
   if (!title) throw new Error("标题不能为空");
   assertTaskType(db, task.type);
@@ -135,6 +138,9 @@ export function setTaskStatus(db: Database, taskId: number, status: string): Tas
   assertEnum(status, TASK_STATUSES, "任务状态");
   const existing = getTask(db, taskId);
   if (!existing) throw new Error(`任务不存在: ${taskId}`);
+  if (existing.externalSource) {
+    throw new Error("Jira 同步任务为只读：状态以 Jira 为准，不能在本地修改");
+  }
   const now = nowStr();
   const completedAt = status === "done" ? existing.completedAt ?? now : null;
   run(db, "UPDATE task SET status = ?, updated_at = ?, completed_at = ? WHERE id = ?", [
@@ -148,7 +154,14 @@ export function setTaskStatus(db: Database, taskId: number, status: string): Tas
 
 /** 软删除：置为 cancelled 归档（默认）；hard=true 物理删除并级联删除条目 */
 export function deleteTask(db: Database, taskId: number, hard: boolean): void {
-  if (!getTask(db, taskId)) throw new Error(`任务不存在: ${taskId}`);
+  const existing = getTask(db, taskId);
+  if (!existing) throw new Error(`任务不存在: ${taskId}`);
+  if (existing.externalSource) {
+    if (hard) throw new Error("Jira 同步任务不能永久删除");
+    if (!existing.externalMissing) {
+      throw new Error("Jira 同步任务不能本地归档；只有 Jira 中已不可见（源缺失）的任务可以归档");
+    }
+  }
   if (hard) {
     inTxn(db, () => {
       run(db, "DELETE FROM work_entry WHERE task_id = ?", [taskId]);

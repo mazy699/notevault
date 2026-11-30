@@ -83,6 +83,8 @@ export interface JiraCurrentUser {
 export interface MappedJiraWorklog {
   externalId: string;
   entryDate: string;
+  /** Jira worklog 开始时间（YYYY-MM-DD HH:mm:ss，保留登记时的钟点） */
+  startedAt: string;
   content: string;
   effortHours: number;
   externalUpdated: string | null;

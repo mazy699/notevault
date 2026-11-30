@@ -3,8 +3,8 @@ import type { JiraConfigView } from "../../../../shared/types";
 import { freshDb } from "../test-util";
 import { q, run } from "../db";
 import { nowStr } from "../dates";
-import { createTask, insertEntryRaw } from "../task";
-import { getEntry, taskStats } from "../models";
+import { createTask, deleteTask, insertEntryRaw, setTaskStatus, updateTask } from "../task";
+import { getEntry, getTask, taskStats } from "../models";
 import { createEntry, removeEntry, updateEntry } from "../entry";
 import { applyIssueWorklogs, fetchIssueWorklogs, mapJiraWorklog } from "./worklog";
 import type { JiraTransport, JiraWorklog } from "./types";
@@ -53,6 +53,7 @@ describe("Jira worklog 映射", () => {
     expect(mapJiraWorklog(jiraWorklog())).toEqual({
       externalId: "100",
       entryDate: "2026-11-28",
+      startedAt: "2026-11-28 09:00:00",
       content: "修复登录超时",
       effortHours: 1.5,
       externalUpdated: "2026-11-28T10:00:00.000+0800",
@@ -111,8 +112,8 @@ describe("Jira worklog 镜像写入", () => {
     const taskId = await jiraTask(db);
     insertEntryRaw(db, taskId, "2026-11-27", "本地历史记录", 1, nowStr());
     const worklogs = [
-      { externalId: "1", entryDate: "2026-11-28", content: "A", effortHours: 1, externalUpdated: null },
-      { externalId: "2", entryDate: "2026-11-28", content: "B", effortHours: 2, externalUpdated: null },
+      { externalId: "1", entryDate: "2026-11-28", startedAt: "2026-11-28 09:00:00", content: "A", effortHours: 1, externalUpdated: null },
+      { externalId: "2", entryDate: "2026-11-28", startedAt: "2026-11-28 10:00:00", content: "B", effortHours: 2, externalUpdated: null },
     ];
 
     expect(applyIssueWorklogs(db, taskId, worklogs, { reconcile: true })).toEqual({
@@ -122,9 +123,17 @@ describe("Jira worklog 镜像写入", () => {
     });
     expect(applyIssueWorklogs(db, taskId, worklogs, { reconcile: true })).toEqual({
       added: 0,
-      updated: 2,
+      updated: 0,
       removed: 0,
     });
+    expect(
+      applyIssueWorklogs(
+        db,
+        taskId,
+        [{ ...worklogs[0], content: "A（Jira 已修改）" }, worklogs[1]],
+        { reconcile: true }
+      )
+    ).toEqual({ added: 0, updated: 1, removed: 0 });
 
     const entries = q<{ entry_source: string; external_worklog_id: string | null }>(
       db,
@@ -143,8 +152,8 @@ describe("Jira worklog 镜像写入", () => {
       db,
       taskId,
       [
-        { externalId: "1", entryDate: "2026-11-28", content: "A", effortHours: 1, externalUpdated: null },
-        { externalId: "2", entryDate: "2026-11-28", content: "B", effortHours: 2, externalUpdated: null },
+        { externalId: "1", entryDate: "2026-11-28", startedAt: "2026-11-28 09:00:00", content: "A", effortHours: 1, externalUpdated: null },
+        { externalId: "2", entryDate: "2026-11-28", startedAt: "2026-11-28 10:00:00", content: "B", effortHours: 2, externalUpdated: null },
       ],
       { reconcile: true }
     );
@@ -153,10 +162,10 @@ describe("Jira worklog 镜像写入", () => {
       applyIssueWorklogs(
         db,
         taskId,
-        [{ externalId: "1", entryDate: "2026-11-28", content: "A", effortHours: 1, externalUpdated: null }],
+        [{ externalId: "1", entryDate: "2026-11-28", startedAt: "2026-11-28 09:00:00", content: "A", effortHours: 1, externalUpdated: null }],
         { reconcile: true }
       )
-    ).toEqual({ added: 0, updated: 1, removed: 1 });
+    ).toEqual({ added: 0, updated: 0, removed: 1 });
 
     expect(
       applyIssueWorklogs(db, taskId, [], { reconcile: true })
@@ -176,7 +185,7 @@ describe("Jira worklog 镜像写入", () => {
     applyIssueWorklogs(
       db,
       taskId,
-      [{ externalId: "1", entryDate: "2026-11-28", content: "A", effortHours: 2, externalUpdated: null }],
+      [{ externalId: "1", entryDate: "2026-11-28", startedAt: "2026-11-28 09:00:00", content: "A", effortHours: 2, externalUpdated: null }],
       { reconcile: true }
     );
     expect(taskStats(db, taskId)).toMatchObject({ occupiedDays: 1, totalHours: 2, lastActivity: "2026-11-28" });
@@ -190,6 +199,20 @@ describe("本地记录与 Jira 任务的边界", () => {
     expect(() =>
       createEntry(db, { taskId, entryDate: "2026-11-28", content: "本地补记", effortHours: 1 })
     ).toThrow(/只读/);
+  });
+
+  it("Jira 任务禁止本地改状态/编辑/删除；源缺失任务允许软归档", async () => {
+    const db = await freshDb();
+    const taskId = await jiraTask(db, "PROJ-2");
+    const task = getTask(db, taskId)!;
+    expect(() => setTaskStatus(db, taskId, "done")).toThrow(/只读/);
+    expect(() => updateTask(db, { ...task, title: "本地改标题" })).toThrow(/只读/);
+    expect(() => deleteTask(db, taskId, false)).toThrow(/不能本地归档/);
+    expect(() => deleteTask(db, taskId, true)).toThrow(/不能永久删除/);
+
+    run(db, "UPDATE task SET external_missing = 1 WHERE id = ?", [taskId]);
+    deleteTask(db, taskId, false);
+    expect(getTask(db, taskId)!.status).toBe("cancelled");
   });
 
   it("手动任务仍可正常记录", async () => {
@@ -206,7 +229,7 @@ describe("本地记录与 Jira 任务的边界", () => {
     applyIssueWorklogs(
       db,
       taskId,
-      [{ externalId: "1", entryDate: "2026-11-28", content: "A", effortHours: 1, externalUpdated: null }],
+      [{ externalId: "1", entryDate: "2026-11-28", startedAt: "2026-11-28 09:00:00", content: "A", effortHours: 1, externalUpdated: null }],
       { reconcile: true }
     );
     const entry = q<{ id: number }>(db, "SELECT id FROM work_entry WHERE entry_source = 'jira'")[0];

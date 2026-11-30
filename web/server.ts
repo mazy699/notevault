@@ -697,7 +697,7 @@ function defaultJiraConfig(): StoredJiraConfig {
     email: "",
     token: "",
     jql: DEFAULT_JIRA_JQL,
-    includeStorySubtasks: true,
+    includeStorySubtasks: false,
     intervalMinutes: 15,
     enabled: false,
   };
@@ -727,7 +727,7 @@ function normalizeJiraConfig(input: Partial<StoredJiraConfig>): StoredJiraConfig
     email: String(input.email ?? "").trim(),
     token: String(input.token ?? ""),
     jql: String(input.jql ?? "").trim() || DEFAULT_JIRA_JQL,
-    includeStorySubtasks: input.includeStorySubtasks !== false,
+    includeStorySubtasks: input.includeStorySubtasks === true,
     intervalMinutes: Number.isFinite(interval)
       ? Math.min(240, Math.max(5, Math.round(interval)))
       : 15,

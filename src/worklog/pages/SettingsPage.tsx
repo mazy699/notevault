@@ -721,7 +721,9 @@ function JiraSection() {
         />
       </label>
       <p className="text-[11px] leading-5 text-gray-400">
-        默认：<code>assignee = currentUser() AND issuetype in (Sub-task, Bug) ORDER BY updated ASC</code>。
+        默认：<code>assignee = currentUser() AND issuetype in (Sub-task, Bug) AND statusCategory != Done AND updated &gt;= -7d ORDER BY updated ASC</code>。
+        只同步未完成且近 7 天有更新的任务，避免首次同步拉入大量历史；需要更早记录请自行放宽 JQL。
+        勾选“同步我负责的 Story 下的全部子任务”会额外查询全部我负责的 Story（不受 7 天限制）。
         Cloud 地址填 <code>https://xxx.atlassian.net</code>；只同步子任务可删掉 Bug。测试与同步使用已保存的配置，
         修改后请先点“保存配置”。Token 只存本机 <code>%APPDATA%/worklog/jira.json</code>，不进数据库、不进 JSON
         导出；请求由宿主代发，前端只拿掩码。

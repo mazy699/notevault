@@ -248,9 +248,9 @@ export interface JiraHttpResponse {
   body: string;
 }
 
-/** 默认 JQL：我负责的子任务与 Bug，按更新时间升序增量拉取 */
+/** 默认 JQL：我负责的未完成任务 + 近 7 天有更新的任务，避免首次同步拉入大量历史 */
 export const DEFAULT_JIRA_JQL =
-  "assignee = currentUser() AND issuetype in (Sub-task, Bug) ORDER BY updated ASC";
+  "assignee = currentUser() AND issuetype in (Sub-task, Bug) AND statusCategory != Done AND updated >= -7d ORDER BY updated ASC";
 
 /** git log 单条提交 */
 export interface GitCommit {

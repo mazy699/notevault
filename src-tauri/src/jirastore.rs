@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_JQL: &str =
-    "assignee = currentUser() AND issuetype in (Sub-task, Bug) AND statusCategory != Done AND updated >= -7d ORDER BY updated ASC";
+    "assignee = currentUser() AND issuetype in (Sub-task, Bug) AND updated >= -7d ORDER BY updated ASC";
 
 #[derive(Clone)]
 pub struct JiraConfig {

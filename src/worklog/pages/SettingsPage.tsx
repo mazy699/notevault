@@ -17,7 +17,7 @@ import { api } from "../api/client";
 import { DEFAULT_TASK_TYPES, taskTypeOptions } from "../lib/colors";
 import { Select } from "../components/common/Select";
 import { DEFAULT_PROJECT_ID, type TaskTypeDefinition } from "../types";
-import type { JiraConfigInput, JiraConfigView } from "../../../shared/types";
+import { JIRA_JQL_PRESETS, type JiraConfigInput, type JiraConfigView } from "../../../shared/types";
 import type { JiraSyncStatus } from "../data/sync/types";
 
 export function SettingsPage() {
@@ -720,9 +720,30 @@ function JiraSection() {
           className="mt-1 w-full resize-y rounded border border-gray-300 px-2 py-1.5 font-mono text-[12px] focus:border-blue-500 focus:outline-none"
         />
       </label>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] text-gray-400">快速范围：</span>
+        {JIRA_JQL_PRESETS.map((p) => {
+          const active = cfg.jql.trim() === p.jql;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => update({ jql: p.jql })}
+              title={p.jql}
+              className={`rounded border px-2 py-1 text-[11px] transition-colors ${
+                active
+                  ? "border-blue-400 bg-blue-50 text-blue-700"
+                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
       <p className="text-[11px] leading-5 text-gray-400">
-        默认：<code>assignee = currentUser() AND issuetype in (Sub-task, Bug) AND statusCategory != Done AND updated &gt;= -7d ORDER BY updated ASC</code>。
-        只同步未完成且近 7 天有更新的任务，避免首次同步拉入大量历史；需要更早记录请自行放宽 JQL。
+        默认：近 7 天有更新的任务（含已完成，保证 Jira 完成状态能同步）。只想看未完成可点“近 7 天（仅未完成）”；
+        JQL 仍可手动编辑，切换范围后记得点“保存配置”。
         勾选“同步我负责的 Story 下的全部子任务”会额外查询全部我负责的 Story（不受 7 天限制）。
         Cloud 地址填 <code>https://xxx.atlassian.net</code>；只同步子任务可删掉 Bug。测试与同步使用已保存的配置，
         修改后请先点“保存配置”。Token 只存本机 <code>%APPDATA%/worklog/jira.json</code>，不进数据库、不进 JSON

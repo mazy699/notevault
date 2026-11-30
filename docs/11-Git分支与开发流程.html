@@ -276,7 +276,7 @@
 
 <div class="card warn-box">
   <p><b>人工闸门：</b>PR 创建后必须停下。合并、打 tag、发布 Release 都必须由你确认后执行；Agent 不得自动合并，也不得开启 GitHub Auto-merge。门禁全绿也不等于获得合并授权。</p>
-  <p class="footnote">合并统一用 squash（<code>gh pr merge --squash</code>），一个 PR 对应一个提交；合并后远端头分支由 GitHub 自动删除（仓库已开启 Automatically delete head branches），本地分支由 Agent 用 <code>git fetch --prune</code> 清理。</p>
+  <p class="footnote">合并推荐用 squash（<code>gh pr merge --squash</code>），也允许 merge / rebase，同一个 PR 不混用；合并后远端头分支由 GitHub 自动删除（仓库已开启 Automatically delete head branches），本地分支由 Agent 用 <code>git fetch --prune</code> 清理。</p>
 </div>
 
 <h2><span class="no">03</span>校验：什么时候跑什么</h2>

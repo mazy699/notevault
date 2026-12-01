@@ -1,8 +1,9 @@
 import type { WeekMatrix } from "../../types";
 import { useUi } from "../../stores/ui";
 import { useDemoSeed, useTaskTypes } from "../../queries/hooks";
-import { DEFAULT_TASK_TYPES, rgba, taskTypeColor } from "../../lib/colors";
+import { DEFAULT_TASK_TYPES, effortTextColors, rgba, taskTypeColor } from "../../lib/colors";
 import { EFFORT_ALPHA, EFFORT_ALPHA_DARK, effortBucket, fmtHours } from "../../lib/effort";
+import { useVaultTheme } from "../../lib/theme";
 import { todayStr } from "../../lib/date";
 import { ExternalBadge } from "../task/ExternalBadge";
 
@@ -27,7 +28,7 @@ export function WeekGrid({
   const openEntryEditor = useUi((s) => s.openEntryEditor);
   const openDayDetail = useUi((s) => s.openDayDetail);
   const nav = useUi((s) => s.nav);
-  const theme = useUi((s) => s.theme);
+  const theme = useVaultTheme();
   const demoMut = useDemoSeed();
   const today = todayStr();
 
@@ -160,16 +161,10 @@ export function WeekGrid({
                     }${e.snippet}`
                 )
                 .join("\n");
-              // 浅色块上用深色文字保证可读
-              const textColor =
-                theme === "light" && bucket === "light"
-                  ? "rgba(30, 41, 59, 0.85)"
-                  : "rgba(255, 255, 255, 0.95)";
-              const subTextColor =
-                theme === "light" && bucket === "light"
-                  ? "rgba(30, 41, 59, 0.55)"
-                  : "rgba(255, 255, 255, 0.8)";
               const alpha = theme === "dark" ? EFFORT_ALPHA_DARK[bucket] : EFFORT_ALPHA[bucket];
+              // 文字色按实际块背景（颜色叠加主题底色）自动选择，保证对比度
+              const textColors = effortTextColors(color, alpha, theme);
+              const extraEntries = cell.entries.length - 1;
               return (
                 <div
                   key={cell.date}
@@ -198,11 +193,20 @@ export function WeekGrid({
                       className="absolute inset-x-1 inset-y-1.5 flex cursor-pointer items-center overflow-hidden rounded px-1.5 transition-all duration-150 hover:brightness-110"
                       style={{ backgroundColor: rgba(color, alpha), borderLeft: `3px solid ${color}` }}
                     >
-                      <span className="truncate text-[11px] leading-tight" style={{ color: textColor }}>
+                      <span className="min-w-0 flex-1 truncate text-[11px] leading-tight" style={{ color: textColors.text }}>
                         {cell.entries[0].snippet}
                       </span>
+                      {extraEntries > 0 && (
+                        <span
+                          className="shrink-0 pl-1 text-[10px]"
+                          style={{ color: textColors.sub }}
+                          title={`另有 ${extraEntries} 条记录，悬浮查看全部，点击进入任务详情`}
+                        >
+                          +{extraEntries}
+                        </span>
+                      )}
                       {effortSum > 0 && (
-                        <span className="ml-auto shrink-0 pl-1 text-[10px]" style={{ color: subTextColor }}>
+                        <span className="shrink-0 pl-1 text-[10px]" style={{ color: textColors.sub }}>
                           {fmtHours(effortSum)}
                         </span>
                       )}

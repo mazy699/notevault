@@ -3,6 +3,7 @@ import { useUi } from "../../stores/ui";
 import { DEFAULT_TASK_TYPES, STATUS_COLORS, rgba, taskTypeColor } from "../../lib/colors";
 import { useTaskTypes } from "../../queries/hooks";
 import { todayStr } from "../../lib/date";
+import { useVaultTheme } from "../../lib/theme";
 
 /** 月视图：日历格子 + 任务 chip（上限 3 个），悬浮 chip 跨天高亮同任务 */
 export function MonthGrid({ overview }: { overview: MonthOverview }) {
@@ -12,7 +13,7 @@ export function MonthGrid({ overview }: { overview: MonthOverview }) {
   const openTask = useUi((s) => s.openTask);
   const setAnchor = useUi((s) => s.setAnchor);
   const openDayDetail = useUi((s) => s.openDayDetail);
-  const theme = useUi((s) => s.theme);
+  const theme = useVaultTheme();
   const today = todayStr();
 
   const chipsByDate = new Map(overview.monthDays.map((d) => [d.date, d.chips]));

@@ -4,6 +4,7 @@ import { useUi } from "./stores/ui";
 import { useJiraAutoSync } from "./queries/hooks";
 import { WeekViewPage } from "./pages/WeekViewPage";
 import { MonthViewPage } from "./pages/MonthViewPage";
+import { BoardPage } from "./pages/BoardPage";
 import { MorningPage } from "./pages/MorningPage";
 import { TaskListPage } from "./pages/TaskListPage";
 import { TaskDetailPage } from "./pages/TaskDetailPage";
@@ -20,6 +21,7 @@ import type { Page } from "./lib/nav";
 const TABS: { key: Page; label: string }[] = [
   { key: "week", label: "周视图" },
   { key: "month", label: "月视图" },
+  { key: "board", label: "看板" },
 ];
 
 const SIDES: { key: Page; label: string; Icon: typeof Sunrise }[] = [
@@ -84,6 +86,7 @@ export default function WorklogApp() {
         <div key={page} className="wl-page h-full">
           {page === "week" && <WeekViewPage />}
           {page === "month" && <MonthViewPage />}
+          {page === "board" && <BoardPage />}
           {page === "morning" && <MorningPage />}
           {page === "todos" && <TodoPage />}
           {page === "tasks" && <TaskListPage />}

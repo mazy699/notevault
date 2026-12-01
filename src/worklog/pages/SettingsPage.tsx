@@ -4,6 +4,7 @@ import {
   useHolidayImport,
   useHolidayStatus,
   useImportJson,
+  useInvalidateAll,
   useProjects,
   useProjectCreate,
   useProjectRename,
@@ -534,6 +535,7 @@ function JiraSection() {
   const [syncing, setSyncing] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedHint, setSavedHint] = useState(false);
+  const invalidateAll = useInvalidateAll();
 
   const alertErr = (e: unknown): void => window.alert(e instanceof Error ? e.message : String(e));
 
@@ -604,6 +606,9 @@ function JiraSection() {
     setSyncing(true);
     try {
       const r = await api.jiraSync(full);
+      // 同步会写入任务与 Jira 工时镜像：手动同步同样要失效全部查询，
+      // 否则已打开的日详情/周视图仍拿旧缓存（Issue #33：日详情显示 0 任务）
+      await invalidateAll();
       await reload();
       const lines = [`拉取 ${r.fetched} 条`, `新增 ${r.created}`, `更新 ${r.updated}`, `跳过 ${r.skipped}`];
       if (r.missing) lines.push(`标记消失 ${r.missing}`);

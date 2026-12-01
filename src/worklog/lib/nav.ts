@@ -1,1 +1,1 @@
-export type Page = "week" | "month" | "morning" | "todos" | "tasks" | "task" | "notes" | "settings";
+export type Page = "week" | "month" | "board" | "morning" | "todos" | "tasks" | "task" | "notes" | "settings";

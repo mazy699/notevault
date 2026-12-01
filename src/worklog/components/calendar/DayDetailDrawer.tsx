@@ -25,7 +25,12 @@ export function DayDetailDrawer() {
   const isToday = date === todayStr();
 
 
-  const { data, isLoading, error } = useDayDetail(date ?? todayStr());
+  const { data, isLoading, error, refetch } = useDayDetail(date ?? todayStr());
+  // 抽屉打开/切换日期时主动刷新一次：避免同步或外部写入后仍展示旧缓存
+  useEffect(() => {
+    if (date) void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date]);
   const onboarding = useOnboardingStatus();
   const demoClear = useDemoClear();
 

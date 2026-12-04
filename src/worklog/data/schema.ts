@@ -154,3 +154,10 @@ CREATE UNIQUE INDEX idx_entry_external
 CREATE INDEX idx_entry_task_source
   ON work_entry(task_id, entry_source);
 `;
+
+/** 0011: 独立记录开始时间；仅 Jira 旧镜像的 created_at 历史上代表 started */
+export const MIGRATION_11 = `
+ALTER TABLE work_entry ADD COLUMN started_at TEXT;
+UPDATE work_entry SET started_at = created_at
+  WHERE entry_source = 'jira' AND started_at IS NULL;
+`;

@@ -135,13 +135,21 @@ describe("Jira worklog 镜像写入", () => {
       )
     ).toEqual({ added: 0, updated: 1, removed: 0 });
 
-    const entries = q<{ entry_source: string; external_worklog_id: string | null }>(
+    const entries = q<{
+      entry_source: string;
+      external_worklog_id: string | null;
+      started_at: string | null;
+      created_at: string;
+    }>(
       db,
-      "SELECT entry_source, external_worklog_id FROM work_entry WHERE task_id = ? ORDER BY entry_source, id",
+      "SELECT entry_source, external_worklog_id, started_at, created_at FROM work_entry WHERE task_id = ? ORDER BY entry_source, id",
       [taskId]
     );
     expect(entries.filter((e) => e.entry_source === "jira")).toHaveLength(2);
     expect(entries.filter((e) => e.entry_source === "local")).toHaveLength(1);
+    const jiraEntry = entries.find((e) => e.external_worklog_id === "1")!;
+    expect(jiraEntry.started_at).toBe("2026-11-28 09:00:00");
+    expect(jiraEntry.created_at).not.toBe("2026-11-28 09:00:00");
   });
 
   it("reconcile 删除 Jira 侧已消失的镜像，不删除本地记录", async () => {
@@ -220,7 +228,31 @@ describe("本地记录与 Jira 任务的边界", () => {
     const t = createTask(db, { title: "本地任务", type: "planned_dev", priority: "medium" });
     const e = createEntry(db, { taskId: t.id, entryDate: "2026-11-28", content: "本地记录", effortHours: 1 });
     expect(e.entrySource).toBe("local");
+    expect(e.startedAt).toBeNull();
     expect(updateEntry(db, e.id, { content: "改过" }).content).toBe("改过");
+  });
+
+  it("本地记录可选填写、修改或清空开始时间", async () => {
+    const db = await freshDb();
+    const t = createTask(db, { title: "本地任务", type: "planned_dev", priority: "medium" });
+    const e = createEntry(db, {
+      taskId: t.id,
+      entryDate: "2026-11-28",
+      content: "本地记录",
+      effortHours: 1,
+      startedAt: "2026-11-28 09:30:00",
+    });
+    expect(e.startedAt).toBe("2026-11-28 09:30:00");
+    expect(updateEntry(db, e.id, { startedAt: "2026-11-28 10:00:00" }).startedAt).toBe(
+      "2026-11-28 10:00:00"
+    );
+    expect(updateEntry(db, e.id, { startedAt: null }).startedAt).toBeNull();
+    expect(() => updateEntry(db, e.id, { startedAt: "2026-11-28 25:00:00" })).toThrow(
+      /开始时间格式无效/
+    );
+    expect(() => updateEntry(db, e.id, { entryDate: "2026-11-29" })).not.toThrow();
+    expect(() => updateEntry(db, e.id, { entryDate: "2026-11-29", startedAt: "2026-11-28 10:00:00" }))
+      .toThrow(/必须属于记录日期/);
   });
 
   it("Jira worklog 镜像只读，不能编辑或删除", async () => {

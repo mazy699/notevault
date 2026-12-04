@@ -61,6 +61,7 @@ export interface EntryRow {
   entry_date: string;
   content: string;
   effort_hours: number | null;
+  started_at: string | null;
   created_at: string;
   updated_at: string;
   entry_source: string | null;
@@ -111,6 +112,7 @@ export function rowToEntry(r: EntryRow): WorkEntry {
     entryDate: r.entry_date,
     content: r.content,
     effortHours: r.effort_hours,
+    startedAt: r.started_at ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     entrySource: r.entry_source === "jira" ? "jira" : "local",

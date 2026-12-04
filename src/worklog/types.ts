@@ -65,6 +65,7 @@ export interface WorkEntry {
   entryDate: string;
   content: string;
   effortHours: number | null;
+  startedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** local = 本地记录；jira = Jira worklog 只读镜像 */

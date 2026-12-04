@@ -219,7 +219,7 @@ export function getTaskDetail(db: Database, taskId: number): TaskDetailData {
   const stats = taskStats(db, taskId);
   const rows = q<EntryRow>(
     db,
-    "SELECT * FROM work_entry WHERE task_id = ? ORDER BY entry_date DESC, created_at ASC, id ASC",
+    "SELECT * FROM work_entry WHERE task_id = ? ORDER BY entry_date DESC, COALESCE(started_at, created_at) ASC, id ASC",
     [taskId]
   );
   const byDate = new Map<string, WorkEntry[]>();
@@ -270,13 +270,14 @@ export function insertEntryRaw(
   entryDate: string,
   content: string,
   effortHours: number | null,
-  now: string
+  now: string,
+  startedAt: string | null = null
 ): number {
   run(
     db,
-    `INSERT INTO work_entry (task_id, entry_date, content, effort_hours, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [taskId, entryDate, content, effortHours, now, now]
+    `INSERT INTO work_entry (task_id, entry_date, content, effort_hours, started_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [taskId, entryDate, content, effortHours, startedAt, now, now]
   );
   return lastId(db);
 }

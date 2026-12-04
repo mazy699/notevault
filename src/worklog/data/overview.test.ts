@@ -7,6 +7,7 @@ import { createEntry } from "./entry";
 import { createTask } from "./task";
 import { monthOverview, weekMatrix } from "./overview";
 import { isWorkday } from "./workday";
+import { run } from "./db";
 import { addDaysStr, todayStr, weekdayCN } from "./dates";
 import type { CreateTaskInput } from "../types";
 
@@ -42,6 +43,49 @@ describe("周视图矩阵与月视图", () => {
     expect(row.occupiedDays).toBe(2);
     expect(row.totalHours).toBe(12);
     expect(row.cells[0].entries[0].snippet).toBe("day1");
+  });
+
+  it("Jira 摘要按开始时间排序，而不是同步时间", () => {
+    const task = createTask(db, { ...BASE, title: "Jira 工时顺序" });
+    for (const entry of [
+      {
+        externalId: "later-start",
+        content: "later-start",
+        startedAt: "2026-09-16 10:00:00",
+        createdAt: "2026-09-17 09:00:00",
+      },
+      {
+        externalId: "earlier-start",
+        content: "earlier-start",
+        startedAt: "2026-09-16 09:00:00",
+        createdAt: "2026-09-18 09:00:00",
+      },
+    ]) {
+      run(
+        db,
+        `INSERT INTO work_entry (
+          task_id, entry_date, content, effort_hours, created_at, updated_at,
+          entry_source, external_worklog_id, started_at
+        ) VALUES (?, '2026-09-16', ?, 1, ?, ?, 'jira', ?, ?)`,
+        [
+          task.id,
+          entry.content,
+          entry.createdAt,
+          entry.createdAt,
+          entry.externalId,
+          entry.startedAt,
+        ]
+      );
+    }
+
+    const matrix = weekMatrix(db, "2026-09-16");
+    const cell = matrix.rows.find((row) => row.task.id === task.id)!.cells.find(
+      (item) => item.date === "2026-09-16"
+    )!;
+    expect(cell.entries.map((entry) => entry.snippet)).toEqual([
+      "earlier-start",
+      "later-start",
+    ]);
   });
 
   it("时间窗内的待开始任务也出现在周视图", () => {

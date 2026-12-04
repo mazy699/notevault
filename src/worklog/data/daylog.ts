@@ -7,7 +7,7 @@ export function getDayLog(db: Database, date: string): DayLog {
   if (!isDateStr(date)) throw new Error(`无效日期: ${date}`);
   const entries = q<EntryRow>(
     db,
-    "SELECT * FROM work_entry WHERE entry_date = ? ORDER BY created_at, id",
+    "SELECT * FROM work_entry WHERE entry_date = ? ORDER BY COALESCE(started_at, created_at), created_at, id",
     [date]
   ).map(rowToEntry);
   const plan = String(scalar(db, "SELECT plan_text FROM daily_note WHERE date = ?", [date]) ?? "");

@@ -41,7 +41,9 @@ export function EntryGroupList({ groups, bare = false }: { groups: EntryGroup[];
             {g.entries.map((e) => (
               <div key={e.id} className="group px-4 py-2.5">
                 <div className="mb-1 flex items-center gap-2 text-[11px] text-gray-400">
-                  <span>{e.createdAt.slice(11, 16)}</span>
+                  <span title={e.startedAt ? "开始时间" : "记录时间"}>
+                    {(e.startedAt ?? e.createdAt).slice(11, 16)}
+                  </span>
                   {e.effortHours != null && (
                     <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600">{fmtHours(e.effortHours)}</span>
                   )}

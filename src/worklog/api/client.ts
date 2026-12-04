@@ -50,12 +50,14 @@ export interface EntryCreateInput {
   entryDate: string;
   content: string;
   effortHours: number | null;
+  startedAt?: string | null;
 }
 
 export interface EntryUpdatePatch {
   entryDate?: string;
   content?: string;
   effortHours?: number | null;
+  startedAt?: string | null;
 }
 
 export const api = {

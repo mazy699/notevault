@@ -103,9 +103,11 @@ describe("Jira 同步与数据服务集成", () => {
     const jiraEntries = detail.days.flatMap((d) => d.entries).filter((e) => e.entrySource === "jira");
     expect(jiraEntries).toHaveLength(1);
     expect(jiraEntries[0].effortHours).toBe(2);
+    expect(jiraEntries[0].startedAt).toBe("2026-11-28 09:00:00");
     expect(jiraEntries[0].content).toContain("联调完成");
 
     const json = (await svc.dispatch("export_json")) as string;
+    expect(JSON.parse(json).entries[0]).toHaveProperty("started_at");
     const svc2 = new DataService();
     await svc2.init(memoryPersist());
     await svc2.dispatch("import_json", { text: json });
@@ -123,6 +125,60 @@ describe("Jira 同步与数据服务集成", () => {
     expect(restoredEntries).toHaveLength(1);
     expect(restoredEntries[0].entrySource).toBe("jira");
     expect(restoredEntries[0].externalWorklogId).toBe("200");
+    expect(restoredEntries[0].startedAt).toBe("2026-11-28 09:00:00");
+  });
+
+  it("旧导出按 Jira created_at 回退开始时间，旧本地记录仍不推断开始时间", async () => {
+    const svc = new DataService();
+    await svc.init(memoryPersist());
+    svc.setJiraTransport(transport());
+    await svc.jiraSync({ full: true });
+
+    const legacy = JSON.parse(svc.exportJson()) as {
+      entries: Array<Record<string, unknown>>;
+    };
+    for (const entry of legacy.entries) {
+      if (entry.entry_source === "jira") {
+        entry.created_at = "2026-11-28 09:00:00";
+      }
+      delete entry.started_at;
+    }
+
+    const target = new DataService();
+    await target.init(memoryPersist());
+    target.importJson(JSON.stringify(legacy));
+    const tasks = target.taskList({});
+    const jiraTask = tasks.find((task) => task.externalId === "PROJ-1")!;
+    const jiraEntry = target.taskGet(jiraTask.id).days.flatMap((day) => day.entries)[0];
+    expect(jiraEntry.startedAt).toBe("2026-11-28 09:00:00");
+
+    const local = target.entryCreate({
+      taskId: null,
+      entryDate: "2026-11-28",
+      content: "local",
+      effortHours: 1,
+    });
+    const localExport = JSON.parse(target.exportJson()) as {
+      entries: Array<Record<string, unknown>>;
+    };
+    const localRow = localExport.entries.find((entry) => entry.id === local.id)!;
+    delete localRow.started_at;
+    const localTarget = new DataService();
+    await localTarget.init(memoryPersist());
+    localTarget.importJson(JSON.stringify({
+      ...localExport,
+      entries: [...localExport.entries, {
+        ...localRow,
+        id: 999,
+        entry_date: "2026-11-28",
+        content: "legacy local",
+        entry_source: "local",
+        created_at: "2026-11-28 10:00:00",
+        updated_at: "2026-11-28 10:00:00",
+      }],
+    }));
+    expect(localTarget.dayDetail("2026-11-28").groups.flatMap((group) => group.entries)
+      .find((entry) => entry.content === "legacy local")?.startedAt).toBeNull();
   });
 
   it("同步状态可读，清除配置后状态归零", async () => {

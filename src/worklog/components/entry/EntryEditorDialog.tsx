@@ -13,12 +13,14 @@ export function EntryEditorDialog() {
   const taskTypes = useTaskTypes().data ?? DEFAULT_TASK_TYPES;
 
   const [date, setDate] = useState("");
+  const [startTime, setStartTime] = useState("");
   const [content, setContent] = useState("");
   const [effort, setEffort] = useState("");
 
   useEffect(() => {
     if (!editor) return;
     setDate(editor.entry?.entryDate ?? editor.date);
+    setStartTime(editor.entry?.startedAt?.slice(11, 16) ?? "");
     setContent(editor.entry?.content ?? "");
     setEffort(editor.entry?.effortHours != null ? String(editor.entry.effortHours) : "");
   }, [editor]);
@@ -52,15 +54,19 @@ export function EntryEditorDialog() {
 
   const save = async () => {
     const effortHours = effort.trim() === "" ? null : Number(effort);
+    const startedAt = startTime ? `${date} ${startTime}:00` : null;
     if (content.trim() === "") {
       window.alert("记录内容不能为空");
       return;
     }
     try {
       if (isEdit && editor.entry) {
-        await updateMut.mutateAsync({ entryId: editor.entry.id, patch: { entryDate: date, content, effortHours } });
+        await updateMut.mutateAsync({
+          entryId: editor.entry.id,
+          patch: { entryDate: date, content, effortHours, startedAt },
+        });
       } else {
-        await createMut.mutateAsync({ taskId: editor.taskId, entryDate: date, content, effortHours });
+        await createMut.mutateAsync({ taskId: editor.taskId, entryDate: date, content, effortHours, startedAt });
       }
       close();
     } catch (e) {
@@ -87,6 +93,16 @@ export function EntryEditorDialog() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+          />
+        </label>
+
+        <label className="block text-xs text-gray-500">
+          开始时间（选填）
+          <input
+            type="time"
+            value={startTime}
+            onChange={(e) => setStartTime(e.target.value)}
+            className="mt-1 block w-40 rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
           />
         </label>
 
@@ -119,7 +135,7 @@ export function EntryEditorDialog() {
                 <button
                   key={o.v}
                   onClick={() => setEffort(String(o.v))}
-                  className="rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                    className="whitespace-nowrap rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
                 >
                   {o.label}
                 </button>

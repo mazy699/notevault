@@ -9,6 +9,7 @@ import {
   useTaskList,
 } from "../../queries/hooks";
 import { EntryGroupList } from "../../components/entry/EntryGroupList";
+import { DayTimeline } from "./DayTimeline";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { addDaysStr, fmtDateCN, todayStr, weekdayCN } from "../../lib/date";
 import { EFFORT_OPTIONS, fmtHours } from "../../lib/effort";
@@ -22,6 +23,8 @@ export function DayDetailDrawer() {
   const date = useUi((s) => s.dayDetailDate);
   const close = useUi((s) => s.closeDayDetail);
   const openDayDetail = useUi((s) => s.openDayDetail);
+  const openTask = useUi((s) => s.openTask);
+  const openEntryEditor = useUi((s) => s.openEntryEditor);
   const isToday = date === todayStr();
 
 
@@ -41,6 +44,7 @@ export function DayDetailDrawer() {
   const [taskSel, setTaskSel] = useState("none");
   const [content, setContent] = useState("");
   const [effort, setEffort] = useState("");
+  const [startTime, setStartTime] = useState("");
   const entryMut = useEntryCreate();
   const taskList = useTaskList({});
   // Jira 同步任务为只读，不出现在快速记录的任务下拉里
@@ -59,9 +63,11 @@ export function DayDetailDrawer() {
         entryDate: date ?? todayStr(),
         content,
         effortHours: effort.trim() === "" ? null : Number(effort),
+        startedAt: startTime ? `${date ?? todayStr()} ${startTime}:00` : null,
       });
       setContent("");
       setEffort("");
+      setStartTime("");
     } catch (e) {
       window.alert(e instanceof Error ? e.message : String(e));
     }
@@ -73,7 +79,7 @@ export function DayDetailDrawer() {
   return (
     <>
       <div className="wl-fade fixed inset-0 z-30 bg-black/20" onClick={close} />
-      <aside className="wl-slide fixed inset-y-0 right-0 z-40 flex w-[460px] max-w-[92vw] flex-col bg-white shadow-2xl">
+      <aside className="wl-slide fixed inset-y-0 right-0 z-40 flex w-[840px] max-w-[96vw] flex-col bg-white shadow-2xl">
         {/* 头部 */}
         <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -113,7 +119,8 @@ export function DayDetailDrawer() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-y-auto min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:grid-rows-[minmax(0,1fr)] min-[900px]:overflow-hidden">
+          <section className="min-w-0 space-y-4 px-4 py-3 min-[900px]:min-h-0 min-[900px]:overflow-y-auto">
           {isLoading && <div className="py-10 text-center text-sm text-gray-400">加载中…</div>}
           {error && <div className="py-6 text-center text-sm text-red-500">{String(error)}</div>}
 
@@ -228,11 +235,11 @@ export function DayDetailDrawer() {
               {/* 快速记录 */}
               <div className="rounded-lg border border-gray-200 bg-white p-3">
                 <div className="mb-2 text-xs font-semibold text-gray-500">快速记录到 {fmtDateCN(dateStr)}</div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <select
                     value={taskSel}
                     onChange={(e) => setTaskSel(e.target.value)}
-                    className="w-44 shrink-0 rounded border border-gray-300 px-2 py-1.5 text-xs"
+                    className="w-full min-w-[140px] flex-1 rounded border border-gray-300 px-2 py-1.5 text-xs sm:w-44 sm:flex-none"
                   >
                     <option value="none">独立记录（不挂任务）</option>
                     {activeTasks.map((t) => (
@@ -250,6 +257,15 @@ export function DayDetailDrawer() {
                     placeholder="小时"
                     className="w-20 shrink-0 rounded border border-gray-300 px-2 py-1.5 text-xs"
                   />
+                  <label className="flex min-w-0 items-center gap-1 text-[10px] text-gray-500">
+                    开始
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-24 rounded border border-gray-300 px-1.5 py-1 text-xs"
+                    />
+                  </label>
                 </div>
                 <textarea
                   value={content}
@@ -258,13 +274,13 @@ export function DayDetailDrawer() {
                   placeholder="记点结论 / 进展…（支持 Markdown）"
                   className="mt-2 w-full resize-y rounded border border-gray-300 px-2 py-1.5 text-[13px] focus:border-blue-500 focus:outline-none"
                 />
-                <div className="mt-2 flex items-center justify-between">
-                  <div className="flex gap-1">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1">
                     {EFFORT_OPTIONS.map((o: { label: string; v: number }) => (
                       <button
                         key={o.v}
                         onClick={() => setEffort(String(o.v))}
-                        className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600 hover:bg-gray-100"
+                        className="whitespace-nowrap rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600 hover:bg-gray-100"
                       >
                         {o.label}
                       </button>
@@ -273,7 +289,7 @@ export function DayDetailDrawer() {
                   <button
                     onClick={() => void addEntry()}
                     disabled={entryMut.isPending}
-                    className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="shrink-0 whitespace-nowrap rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                   >
                     保存记录
                   </button>
@@ -281,6 +297,24 @@ export function DayDetailDrawer() {
               </div>
             </div>
           )}
+          </section>
+          <section className="min-h-0 min-w-0 max-h-[52vh] overflow-y-auto border-t border-gray-200 min-[900px]:h-full min-[900px]:max-h-none min-[900px]:border-l min-[900px]:border-t-0">
+            {data && (
+              <DayTimeline
+                date={dateStr}
+                groups={data.groups}
+                className="h-full"
+                onOpenEntry={(entry) => {
+                  if (entry.entrySource === "jira" && entry.taskId != null) {
+                    close();
+                    openTask(entry.taskId, entry.entryDate);
+                  } else {
+                    openEntryEditor({ taskId: entry.taskId, date: entry.entryDate, entry });
+                  }
+                }}
+              />
+            )}
+          </section>
         </div>
       </aside>
     </>

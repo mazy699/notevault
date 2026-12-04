@@ -115,7 +115,7 @@ export class DataService {
       task_list: () => this.taskList((p ?? {}) as TaskListFilter),
       task_get: () => this.taskGet(Number(p.taskId)),
       entry_create: () => this.entryCreate(p as unknown as entryMod.CreateEntryInput),
-      entry_update: () => this.entryUpdate(Number(p.entryId), (p.patch ?? {}) as { entryDate?: string; content?: string; effortHours?: number | null }),
+      entry_update: () => this.entryUpdate(Number(p.entryId), (p.patch ?? {}) as { entryDate?: string; content?: string; effortHours?: number | null; startedAt?: string | null }),
       entry_delete: () => this.entryDelete(Number(p.entryId)),
       week_matrix: () => this.weekMatrix(String(p.date)),
       month_overview: () => this.monthOverview(String(p.date)),
@@ -229,7 +229,7 @@ export class DataService {
     return e;
   }
 
-  entryUpdate(entryId: number, patch: { entryDate?: string; content?: string; effortHours?: number | null }): WorkEntry {
+  entryUpdate(entryId: number, patch: { entryDate?: string; content?: string; effortHours?: number | null; startedAt?: string | null }): WorkEntry {
     const e = entryMod.updateEntry(this.db, entryId, patch);
     this.save();
     return e;
@@ -1053,8 +1053,8 @@ export class DataService {
           this.db,
           `INSERT INTO work_entry (
              id, task_id, entry_date, content, effort_hours, created_at, updated_at,
-             entry_source, external_worklog_id, external_updated
-           ) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+             entry_source, external_worklog_id, external_updated, started_at
+           ) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
           [
             r.id,
             r.task_id ?? null,
@@ -1066,6 +1066,11 @@ export class DataService {
             r.entry_source === "jira" ? "jira" : "local",
             r.external_worklog_id ?? null,
             r.external_updated ?? null,
+            Object.prototype.hasOwnProperty.call(r, "started_at")
+              ? r.started_at ?? null
+              : r.entry_source === "jira"
+                ? r.created_at
+                : null,
           ]
         );
       }

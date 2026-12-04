@@ -131,13 +131,13 @@ export function applyIssueWorklogs(
       id: number;
       external_worklog_id: string;
       entry_date: string;
-      created_at: string;
+      started_at: string | null;
       content: string;
       effort_hours: number | null;
       external_updated: string | null;
     }>(
       db,
-      `SELECT id, external_worklog_id, entry_date, created_at, content, effort_hours, external_updated
+      `SELECT id, external_worklog_id, entry_date, started_at, content, effort_hours, external_updated
        FROM work_entry WHERE task_id = ? AND entry_source = 'jira'`,
       [taskId]
     );
@@ -149,14 +149,14 @@ export function applyIssueWorklogs(
         // 内容完全一致时跳过写入，保证“更新”统计不虚高
         const changed =
           ex.entry_date !== w.entryDate ||
-          ex.created_at !== w.startedAt ||
+          ex.started_at !== w.startedAt ||
           ex.content !== w.content ||
           Number(ex.effort_hours ?? 0) !== w.effortHours ||
           (ex.external_updated ?? null) !== (w.externalUpdated ?? null);
         if (!changed) continue;
         run(
           db,
-          `UPDATE work_entry SET entry_date = ?, created_at = ?, content = ?, effort_hours = ?,
+          `UPDATE work_entry SET entry_date = ?, started_at = ?, content = ?, effort_hours = ?,
              external_updated = ?, updated_at = ? WHERE id = ?`,
           [w.entryDate, w.startedAt, w.content, w.effortHours, w.externalUpdated, now, Number(ex.id)]
         );
@@ -166,9 +166,9 @@ export function applyIssueWorklogs(
           db,
           `INSERT INTO work_entry (
              task_id, entry_date, content, effort_hours, entry_source,
-             external_worklog_id, external_updated, created_at, updated_at
-           ) VALUES (?,?,?,?, 'jira', ?, ?, ?, ?)`,
-          [taskId, w.entryDate, w.content, w.effortHours, w.externalId, w.externalUpdated, w.startedAt, now]
+             external_worklog_id, external_updated, started_at, created_at, updated_at
+           ) VALUES (?,?,?,?, 'jira', ?, ?, ?, ?, ?)`,
+          [taskId, w.entryDate, w.content, w.effortHours, w.externalId, w.externalUpdated, w.startedAt, now, now]
         );
         added++;
       }

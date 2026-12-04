@@ -89,7 +89,7 @@ export function weekMatrix(db: Database, dateStr: string): WeekMatrix {
 function entrySummaries(db: Database, taskId: number, date: string) {
   return q<{ id: number; content: string; effort_hours: number | null; entry_source: string | null }>(
     db,
-    "SELECT id, content, effort_hours, entry_source FROM work_entry WHERE task_id = ? AND entry_date = ? ORDER BY created_at, id",
+    "SELECT id, content, effort_hours, entry_source FROM work_entry WHERE task_id = ? AND entry_date = ? ORDER BY COALESCE(started_at, created_at), created_at, id",
     [taskId, date]
   ).map((r) => ({
     id: Number(r.id),

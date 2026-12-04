@@ -17,7 +17,7 @@ export function ExternalBadge({
   if (!task.externalSource || !task.externalId) return null;
   const label = task.externalSource === "jira" ? "Jira" : task.externalSource;
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1 ${className}`}>
+    <span className={`inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}>
       <button
         type="button"
         onClick={(e) => {
@@ -38,7 +38,7 @@ export function ExternalBadge({
         </span>
       )}
       {showParent && task.externalParentKey && (
-        <span className="truncate text-[10px] text-gray-400" title={task.externalParentSummary ?? ""}>
+        <span className="min-w-0 truncate text-[10px] text-gray-400" title={task.externalParentSummary ?? ""}>
           {task.externalParentKey}
           {task.externalParentSummary ? ` · ${task.externalParentSummary}` : ""}
         </span>

@@ -19,6 +19,11 @@ export interface DayTimelineLayout {
   unscheduled: TimelineEntry[];
 }
 
+export interface TimelineNowLineSegment {
+  leftPercent: number;
+  widthPercent: number;
+}
+
 const DEFAULT_START = 8 * 60;
 const DEFAULT_END = 22 * 60;
 
@@ -105,6 +110,43 @@ export function layoutDayTimeline(
   const endMinute = Math.max(defaultEnd, Math.ceil(last / 30) * 30);
 
   return { startMinute, endMinute, intervals: laidOut, unscheduled };
+}
+
+export function layoutNowLineSegments(
+  intervals: TimelineInterval[],
+  minute: number
+): TimelineNowLineSegment[] {
+  const active = intervals.filter(
+    (item) => item.startMinute <= minute && minute < item.endMinute
+  );
+  if (active.length === 0) return [{ leftPercent: 0, widthPercent: 100 }];
+
+  const laneCount = Math.max(...active.map((item) => item.laneCount));
+  const occupied = active
+    .map((item) => ({
+      left: item.lane / laneCount,
+      right: (item.lane + 1) / laneCount,
+    }))
+    .sort((a, b) => a.left - b.left);
+
+  const segments: TimelineNowLineSegment[] = [];
+  let cursor = 0;
+  for (const range of occupied) {
+    if (range.left > cursor) {
+      segments.push({
+        leftPercent: cursor * 100,
+        widthPercent: (range.left - cursor) * 100,
+      });
+    }
+    cursor = Math.max(cursor, range.right);
+  }
+  if (cursor < 1) {
+    segments.push({
+      leftPercent: cursor * 100,
+      widthPercent: (1 - cursor) * 100,
+    });
+  }
+  return segments;
 }
 
 export function formatTimelineTime(value: number): string {

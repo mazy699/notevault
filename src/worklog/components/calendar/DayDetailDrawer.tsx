@@ -14,6 +14,7 @@ import { MarkdownView } from "../../components/common/MarkdownView";
 import { addDaysStr, fmtDateCN, todayStr, weekdayCN } from "../../lib/date";
 import { EFFORT_OPTIONS, fmtHours } from "../../lib/effort";
 import type { Note } from "../../types";
+import { X } from "lucide-react";
 
 /**
  * 日期详情侧栏：点击周视图列头 / 月视图日期格滑出。
@@ -113,8 +114,14 @@ export function DayDetailDrawer() {
             >
               →
             </button>
-            <button onClick={close} className="ml-1 text-gray-400 hover:text-gray-600" title="关闭">
-              ✕
+            <button
+              type="button"
+              onClick={close}
+              className="ml-1 grid h-10 w-10 shrink-0 place-items-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="关闭"
+              aria-label="关闭日期详情"
+            >
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>

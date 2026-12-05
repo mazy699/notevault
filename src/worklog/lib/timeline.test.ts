@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntryGroup, WorkEntry } from "../types";
-import { formatTimelineTime, layoutDayTimeline } from "./timeline";
+import { formatTimelineTime, layoutDayTimeline, layoutNowLineSegments } from "./timeline";
 
 function entry(
   id: number,
@@ -53,6 +53,23 @@ describe("day timeline layout", () => {
       [0, 2],
       [1, 2],
       [0, 1],
+    ]);
+  });
+
+  it("keeps the now line out of occupied lanes while retaining it across free space", () => {
+    const result = layoutDayTimeline(
+      groups(
+        entry(1, "2026-12-04 10:30:00", 1),
+        entry(2, "2026-12-04 10:45:00", 0.25)
+      )
+    );
+
+    expect(layoutNowLineSegments(result.intervals, 10 * 60 + 50)).toEqual([]);
+    expect(layoutNowLineSegments(result.intervals, 11 * 60)).toEqual([
+      { leftPercent: 50, widthPercent: 50 },
+    ]);
+    expect(layoutNowLineSegments(result.intervals, 12 * 60)).toEqual([
+      { leftPercent: 0, widthPercent: 100 },
     ]);
   });
 

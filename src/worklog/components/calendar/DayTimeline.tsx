@@ -3,7 +3,7 @@ import type { WorkEntry } from "../../types";
 import { DEFAULT_TASK_TYPES, rgba, taskTypeColor } from "../../lib/colors";
 import { fmtHours } from "../../lib/effort";
 import { todayStr } from "../../lib/date";
-import { formatTimelineTime, layoutDayTimeline } from "../../lib/timeline";
+import { formatTimelineTime, layoutDayTimeline, layoutNowLineSegments } from "../../lib/timeline";
 import { useVaultTheme } from "../../lib/theme";
 import { useTaskTypes } from "../../queries/hooks";
 
@@ -40,6 +40,7 @@ export function DayTimeline({
   }
   const nowMinute = now.getHours() * 60 + now.getMinutes();
   const showNow = date === todayStr() && nowMinute >= layout.startMinute && nowMinute <= layout.endMinute;
+  const nowLineSegments = showNow ? layoutNowLineSegments(layout.intervals, nowMinute) : [];
 
   const openEntry = (entry: WorkEntry): void => onOpenEntry(entry);
   const intervalTitle = (item: (typeof layout.intervals)[number]): string => {
@@ -69,7 +70,7 @@ export function DayTimeline({
             <div className="overflow-x-auto px-2 py-3">
               <div className="flex" style={{ minWidth: `${TIME_AXIS_WIDTH + chartWidth}px` }}>
                 <div className="relative shrink-0" style={{ width: TIME_AXIS_WIDTH, height: timelineHeight }}>
-                  {ticks.map((minute) => (
+                  {ticks.filter((minute) => !showNow || Math.abs(minute - nowMinute) > 12).map((minute) => (
                     <span
                       key={minute}
                       className="absolute right-1 -translate-y-1/2 text-[10px] tabular-nums text-gray-400"
@@ -78,6 +79,14 @@ export function DayTimeline({
                       {formatTimelineTime(minute)}
                     </span>
                   ))}
+                  {showNow && (
+                    <span
+                      className="absolute left-0 z-20 -translate-y-1/2 rounded bg-red-500 px-1 text-[9px] leading-4 text-white"
+                      style={{ top: (nowMinute - layout.startMinute) * MINUTE_HEIGHT }}
+                    >
+                      现在
+                    </span>
+                  )}
                 </div>
                 <div className="relative flex-1" style={{ height: timelineHeight }}>
                   {ticks.map((minute) => (
@@ -128,12 +137,19 @@ export function DayTimeline({
                   })}
                   {showNow && (
                     <div
-                      className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-red-500"
+                      className="pointer-events-none absolute inset-x-0 z-20"
                       style={{ top: (nowMinute - layout.startMinute) * MINUTE_HEIGHT }}
                     >
-                      <span className="absolute -top-2 right-1 rounded bg-red-500 px-1 text-[9px] leading-4 text-white">
-                        现在
-                      </span>
+                      {nowLineSegments.map(({ leftPercent, widthPercent }, index) => (
+                        <span
+                          key={index}
+                          className="absolute top-0 border-t-2 border-red-500"
+                          style={{
+                            left: `${leftPercent}%`,
+                            width: `${widthPercent}%`,
+                          }}
+                        />
+                      ))}
                     </div>
                   )}
                 </div>

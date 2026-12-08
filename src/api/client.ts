@@ -24,20 +24,37 @@ export function hostName(): string {
   return isTauri() ? "桌面版 (Tauri)" : "Web 版";
 }
 
-async function call<T>(cmd: string, payload?: Record<string, unknown>): Promise<T> {
+/** Web 宿主请求默认超时：页面被冻结/网络挂起时避免 Promise 永远不结算 */
+const DEFAULT_WEB_TIMEOUT_MS = 120_000;
+
+async function call<T>(cmd: string, payload?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T> {
   if (isTauri()) {
     return (await window.__TAURI_INTERNALS__!.invoke("api", { cmd, payload: payload ?? {} })) as T;
   }
-  const res = await fetch(`/api/${cmd}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload ?? {}),
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error((data && typeof data === "object" && "error" in data ? String(data.error) : null) || `请求失败 (${res.status})`);
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_WEB_TIMEOUT_MS;
+  const controller = new AbortController();
+  // timeoutMs <= 0 表示不设客户端超时（由宿主/服务器自行控制）
+  const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(`/api/${cmd}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload ?? {}),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error((data && typeof data === "object" && "error" in data ? String(data.error) : null) || `请求失败 (${res.status})`);
+    }
+    return data as T;
+  } catch (e) {
+    if (controller.signal.aborted) {
+      throw new Error(`请求超时（${Math.round(timeoutMs / 1000)}s）：${cmd}`);
+    }
+    throw e;
+  } finally {
+    if (timer != null) clearTimeout(timer);
   }
-  return data as T;
 }
 
 export const api = {
@@ -47,7 +64,7 @@ export const api = {
   vaultSet: (path: string) => call<VaultInfo>("vault_set", { path }),
   vaultList: () => call<string[]>("vault_list"),
   fsTree: () => call<FileNode>("fs_tree"),
-  fsRead: (path: string) => call<FileContent>("fs_read", { path }),
+  fsRead: (path: string) => call<FileContent>("fs_read", { path }, { timeoutMs: 20_000 }),
   fsSnapshot: () => call<Snapshot>("fs_snapshot"),
   fsSearch: (query: string, caseSensitive?: boolean) => call<SearchResult>("fs_search", { query, caseSensitive }),
   settingsGet: (key: string) => call<string | null>("settings_get", { key }),
@@ -94,7 +111,8 @@ export const api = {
   wlDataInfo: () => call<{ dataDir: string; dbFile: string }>("wl_data_info", {}),
   /** AI 代理：宿主侧发起 HTTP（规避 WebView/浏览器 CORS），仅允许 http(s) */
   wlAiProxy: (req: { url: string; method?: string; headers?: Record<string, string>; body?: string }) =>
-    call<{ status: number; body: string }>("wl_ai_proxy", req),
+    // AI 请求可能长时间流式/推理，不设客户端超时（服务器侧已有自己的限制）
+    call<{ status: number; body: string }>("wl_ai_proxy", req, { timeoutMs: 0 }),
 
   // ---- Jira 只读同步：token 存宿主文件，前端只拿掩码视图 ----
   wlJiraConfigGet: () => call<JiraConfigView>("wl_jira_config_get", {}),

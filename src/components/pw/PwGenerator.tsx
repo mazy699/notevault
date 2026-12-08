@@ -17,26 +17,27 @@ export function PwGenerator({
   compact?: boolean;
   useLabel?: string;
 }) {
+  function generateResult(o: PwGenOpts): { pw: string; error: string } {
+    try {
+      return { pw: generatePassword(o, excludePasswords), error: "" };
+    } catch (e) {
+      return { pw: "", error: e instanceof Error ? e.message : "生成失败，请调整规则" };
+    }
+  }
+
   const [opts, setOpts] = useState<PwGenOpts>({ ...DEFAULT_GEN_OPTS });
   const [excludeConfusable, setExcludeConfusable] = useState(true);
-  const [generated, setGenerated] = useState<string[]>(() => [safeGenerate()]);
+  const [result, setResult] = useState(() => generateResult(DEFAULT_GEN_OPTS));
   const [history, setHistory] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
 
-  const current = generated[0];
-
-  function safeGenerate(o?: PwGenOpts): string {
-    try {
-      return generatePassword(o ?? opts, excludePasswords);
-    } catch {
-      return "";
-    }
-  }
+  const current = result.pw;
+  const error = result.error;
 
   const update = (patch: Partial<PwGenOpts>) => {
     const next = { ...opts, ...patch };
     setOpts(next);
-    setGenerated([safeGenerate(next)]);
+    setResult(generateResult(next));
   };
 
   const toggleConfusable = (on: boolean) => {
@@ -47,7 +48,7 @@ export function PwGenerator({
   const regenerate = () => {
     if (!current) return;
     setHistory((h) => [current, ...h].slice(0, 5));
-    setGenerated([safeGenerate()]);
+    setResult(generateResult(opts));
   };
 
   const strength = strengthInfo(current);
@@ -125,26 +126,31 @@ export function PwGenerator({
           />
         </div>
         <div className="pwgen-row">
-          <span className="tag">仅允许</span>
+          <span className="tag">允许的特殊字符</span>
           <input
             className="pwgen-exclude"
             type="text"
-            placeholder="可选：只使用这些字符（留空 = 按上方字符类完整池），如 ~!^*_=:,;"
-            value={opts.allowedChars ?? ""}
-            onChange={(e) => update({ allowedChars: e.target.value })}
+            placeholder="可选：只限制特殊字符，不影响 A-Z / a-z / 0-9，如 ~!^*_=:,;"
+            value={opts.allowedSymbols ?? ""}
+            onChange={(e) => update({ allowedSymbols: e.target.value })}
             spellCheck={false}
           />
         </div>
-        {opts.allowedChars ? (
+        {opts.allowedSymbols?.trim() ? (
           <div className="pwgen-hint">
-            已限制为「仅允许字符」与所选字符类的交集；排除字符继续生效，空字符类自动跳过。
+            只限制特殊字符池，不影响 A-Z / a-z / 0-9；排除字符继续生效，留空 = 使用默认特殊字符。
+          </div>
+        ) : null}
+        {error ? (
+          <div className="pwgen-hint pwgen-error" role="alert">
+            {error}
           </div>
         ) : null}
       </div>
 
       <div className="pwgen-result">
         <span className="pwgen-pw" title={current || undefined}>
-          {current || "候选字符集为空，请调整规则"}
+          {current || "无法生成密码"}
         </span>
         <span className="pwgen-strength" style={{ color: strength.cssVar }}>
           {strength.label} · {bits} bits

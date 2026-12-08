@@ -71,12 +71,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 自动刷新：轮询快照 diff（4s）
+  // 自动刷新：轮询快照 diff（4s）；后台隐藏时跳过，恢复可见时立即补一次
   useEffect(() => {
     if (!autoRefresh || !hasVault) return;
     let stopped = false;
+    let running = false;
     let baseline: Record<string, { mtimeMs: number; size: number }> | null = null;
     const tick = async () => {
+      if (stopped || running) return;
+      // 后台冻结/节流期间不做轮询，避免挂起请求与刷新时清空内容
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      running = true;
       try {
         const snap = await api.fsSnapshot();
         if (stopped) return;
@@ -100,13 +105,20 @@ export default function App() {
         }
       } catch {
         /* 笔记库被移除等，静默 */
+      } finally {
+        running = false;
       }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
     };
     void tick();
     const timer = window.setInterval(() => void tick(), 4000);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       stopped = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [autoRefresh, hasVault]);
 

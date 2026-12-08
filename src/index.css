@@ -1250,6 +1250,18 @@ body {
 }
 
 /* HTML iframe 容器 */
+.html-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.html-frame-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
 .html-frame {
   flex: 1;
   width: 100%;
@@ -1275,6 +1287,7 @@ html.dark .html-frame {
 /* 图片查看 */
 .img-view {
   flex: 1;
+  position: relative;
   display: grid;
   place-items: center;
   padding: 30px;
@@ -1336,6 +1349,79 @@ html.dark .html-frame {
   color: var(--text-secondary);
   line-height: 1.7;
   margin: 0 0 22px;
+}
+/* 内容暂停 / 加载失败回退（Issue #41） */
+.viewer-fallback {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 40px;
+}
+.viewer-fallback.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--bg);
+}
+.viewer-fallback-card {
+  max-width: 460px;
+  text-align: center;
+}
+.viewer-fallback-card h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+  color: var(--text);
+}
+.viewer-fallback-card p {
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.viewer-fallback-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.viewer-fallback-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.viewer-fallback-link:hover {
+  color: var(--text);
+}
+/* 旧内容仍在、但最近一次刷新失败时的轻量提示条 */
+.refresh-error {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--err) 35%, transparent);
+  background: color-mix(in srgb, var(--err) 8%, transparent);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.refresh-error span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.refresh-error .btn-ghost {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 .btn-primary {
   display: inline-flex;

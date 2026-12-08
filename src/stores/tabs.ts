@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { FileContent, FileKind } from "../../shared/types";
+import { isTextKind } from "../../shared/types";
 import { api } from "../api/client";
 
 export type ViewMode = "render" | "source";
@@ -20,14 +21,16 @@ interface TabsState {
   /** 内容缓存：path → 文件内容 */
   content: Record<string, FileContent>;
   loading: Record<string, boolean>;
+  /** 读取失败信息：保留旧内容，不把错误文本塞进 content 缓存（Issue #41） */
+  errors: Record<string, string>;
   openFile: (meta: { path: string; name: string; kind: FileKind; size: number; mtimeMs: number }) => void;
   closeTab: (path: string) => void;
   closeOthers: (path: string) => void;
   setActive: (path: string) => void;
   setViewMode: (mode: ViewMode, path?: string) => void;
   toggleViewMode: (path?: string) => void;
-  loadContent: (path: string) => Promise<void>;
-  /** 手动刷新：丢弃缓存并重新加载 */
+  loadContent: (path: string, options?: { force?: boolean }) => Promise<void>;
+  /** 手动刷新：原子重读（旧内容在新内容成功返回前保持可见） */
   invalidate: (path?: string) => Promise<void>;
 }
 
@@ -37,6 +40,9 @@ function sortTabsRecency(recents: string[]): (a: string, b: string) => number {
 
 /** 内容缓存上限：超过时淘汰最旧的条目（当前打开的标签始终保留），控制长会话内存 */
 const MAX_CACHED_FILES = 12;
+
+/** 每个文件的读取令牌：强制重读时递增，旧请求返回后丢弃，避免旧结果覆盖新结果 */
+const loadTokens = new Map<string, number>();
 
 export function evictIfNeeded(
   content: Record<string, FileContent>,
@@ -66,6 +72,7 @@ export const useTabs = create<TabsState>((set, get) => ({
   recents: [],
   content: {},
   loading: {},
+  errors: {},
 
   openFile: (meta) => {
     const s = get();
@@ -94,7 +101,9 @@ export const useTabs = create<TabsState>((set, get) => ({
     }
     const content = { ...s.content };
     delete content[path];
-    set({ tabs, active, content });
+    const errors = { ...s.errors };
+    delete errors[path];
+    set({ tabs, active, content, errors });
   },
 
   closeOthers: (path) => {
@@ -102,7 +111,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     const tabs = s.tabs.filter((t) => t.path === path);
     const content: Record<string, FileContent> = {};
     for (const t of tabs) if (s.content[t.path]) content[t.path] = s.content[t.path];
-    set({ tabs, active: path, content });
+    set({ tabs, active: path, content, errors: {} });
   },
 
   setActive: (path) => {
@@ -126,49 +135,49 @@ export const useTabs = create<TabsState>((set, get) => ({
     get().setViewMode(tab.viewMode === "render" ? "source" : "render", target);
   },
 
-  loadContent: async (path) => {
+  loadContent: async (path, options) => {
+    const force = options?.force === true;
     const s = get();
-    if (s.content[path] || s.loading[path]) return;
-    if (!["markdown", "html", "text", "code"].includes(s.tabs.find((t) => t.path === path)?.kind ?? "")) return;
-    set((st) => ({ loading: { ...st.loading, [path]: true } }));
+    if (!force && (s.content[path] || s.loading[path])) return;
+    if (!isTextKind(s.tabs.find((t) => t.path === path)?.kind ?? "other")) return;
+    // 强制重读时递增令牌：旧请求（可能已被冻结/悬挂）返回后直接丢弃
+    const token = (loadTokens.get(path) ?? 0) + 1;
+    loadTokens.set(path, token);
+    set((st) => {
+      const errors = { ...st.errors };
+      delete errors[path];
+      return { loading: { ...st.loading, [path]: true }, errors };
+    });
     try {
       const fc = await api.fsRead(path);
-      set((st) => ({ content: evictIfNeeded({ ...st.content, [path]: fc }, st.tabs.map((t) => t.path), path) }));
-    } catch (e) {
-      // 失败时塞入一个带错误标记的占位，避免无限重试
+      if (loadTokens.get(path) !== token) return;
+      // 原子替换：只有成功读到新内容后才写入缓存，期间旧内容始终可见
       set((st) => ({
-        content: {
-          ...st.content,
-          [path]: {
-            path,
-            name: path.split("/").pop() ?? path,
-            kind: "text",
-            size: 0,
-            mtimeMs: 0,
-            content: `读取失败：${e instanceof Error ? e.message : String(e)}`,
-            truncated: false,
-            encoding: "utf-8",
-          },
-        },
+        content: evictIfNeeded({ ...st.content, [path]: fc }, st.tabs.map((t) => t.path), path),
       }));
+    } catch (e) {
+      if (loadTokens.get(path) !== token) return;
+      // 失败时保留旧内容，只记录错误；绝不写入假的占位文件覆盖缓存
+      set((st) => ({ errors: { ...st.errors, [path]: e instanceof Error ? e.message : String(e) } }));
     } finally {
-      set((st) => {
-        const loading = { ...st.loading };
-        delete loading[path];
-        return { loading };
-      });
+      if (loadTokens.get(path) === token) {
+        set((st) => {
+          const loading = { ...st.loading };
+          delete loading[path];
+          return { loading };
+        });
+      }
     }
   },
 
   invalidate: async (path) => {
     const s = get();
-    const targets = path ? [path] : Object.keys(s.content);
-    const content = { ...s.content };
-    for (const p of targets) delete content[p];
-    set({ content });
+    const candidates = path ? [path] : [...new Set([...Object.keys(s.content), ...(s.active ? [s.active] : [])])];
+    const targets = candidates.filter((p) => isTextKind(s.tabs.find((t) => t.path === p)?.kind ?? "other"));
     for (const p of targets) {
+      // 逐个强制重读：旧内容保留到新读取成功，避免刷新瞬间出现空白
       // eslint-disable-next-line no-await-in-loop
-      await get().loadContent(p);
+      await get().loadContent(p, { force: true });
     }
   },
 }));

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { useTabs } from "../../stores/tabs";
 import { useVault } from "../../stores/vault";
 import { api } from "../../api/client";
@@ -7,7 +7,11 @@ import { SourceView } from "./SourceView";
 import { Outline } from "./Outline";
 import { FileBar } from "./FileBar";
 import { Welcome } from "./Welcome";
+import { ViewerErrorBoundary } from "./ViewerErrorBoundary";
+import { ViewerFallback } from "./ViewerFallback";
 import { useUi } from "../../stores/ui";
+import { useResumeRecovery } from "../../hooks/useResumeRecovery";
+import type { ResumeAction } from "../../lib/resume";
 
 /**
  * Markdown 渲染栈（react-markdown + rehype 全家桶 + katex + highlight.js）
@@ -17,9 +21,26 @@ const MarkdownView = lazy(() => import("./MarkdownView").then((m) => ({ default:
 
 /** 当前激活文件的渲染路由 */
 export function Viewer() {
-  const { active, tabs, content, loading } = useTabs();
+  const { active, tabs, content, loading, errors } = useTabs();
   const outlineOpen = useUi((s) => s.outlineOpen);
   const dark = useUi((s) => s.theme === "dark");
+  // 恢复/重试时递增：remountNonce 重建渲染主体（重试懒加载/空白），frameNonce 重建 HTML iframe
+  const [remountNonce, setRemountNonce] = useState(0);
+  const [frameNonce, setFrameNonce] = useState(0);
+
+  const retryActive = useCallback(() => {
+    if (active) void useTabs.getState().loadContent(active, { force: true });
+    setRemountNonce((n) => n + 1);
+    const kind = useTabs.getState().tabs.find((t) => t.path === active)?.kind;
+    if (kind === "html") setFrameNonce((n) => n + 1);
+  }, [active]);
+
+  const onRecover = useCallback((action: ResumeAction) => {
+    if (action.remount) setRemountNonce((n) => n + 1);
+    if (action.reloadFrame) setFrameNonce((n) => n + 1);
+  }, []);
+  useResumeRecovery(onRecover);
+
   const tab = tabs.find((t) => t.path === active);
   if (!tab) return <Welcome />;
 
@@ -44,16 +65,20 @@ export function Viewer() {
       </div>
     );
   } else if (!fc) {
-    body = (
+    body = isLoading ? (
       <div className="loading-hint" style={{ margin: "18px 44px" }}>
-        {isLoading ? (
-          <>
-            <span className="spinner" /> 正在读取 {tab.name}…
-          </>
-        ) : (
-          "暂无内容"
-        )}
+        <span className="spinner" /> 正在读取 {tab.name}…
       </div>
+    ) : (
+      <ViewerFallback
+        title="内容已暂停或加载失败"
+        detail={
+          errors[tab.path]
+            ? `读取失败：${errors[tab.path]}`
+            : "文件内容尚未载入，可能被浏览器在后台挂起。点击重新加载即可恢复。"
+        }
+        onRetry={retryActive}
+      />
     );
   } else if (tab.viewMode === "source") {
     body = <SourceView content={fc.content} kind={tab.kind} />;
@@ -77,7 +102,7 @@ export function Viewer() {
       </Suspense>
     );
   } else if (tab.kind === "html") {
-    body = <HtmlView path={tab.path} />;
+    body = <HtmlView path={tab.path} reloadToken={frameNonce} />;
   } else if (tab.kind === "code") {
     body = <SourceView content={fc.content} kind="code" path={tab.path} />;
   } else {
@@ -91,7 +116,17 @@ export function Viewer() {
       <FileBar />
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
         <div className="content" data-path={tab.path}>
-          {body}
+          {fc && errors[tab.path] ? (
+            <div className="refresh-error" role="status">
+              <span>刷新失败，正在显示上次加载的内容：{errors[tab.path]}</span>
+              <button className="btn-ghost" onClick={retryActive}>
+                重试
+              </button>
+            </div>
+          ) : null}
+          <ViewerErrorBoundary key={`${tab.path}:${remountNonce}`} onRetry={retryActive}>
+            {body}
+          </ViewerErrorBoundary>
         </div>
         {showOutline && <Outline />}
       </div>

@@ -59,49 +59,99 @@ describe("generatePassword（密码生成器）", () => {
     expect(["aaaa", "bbbb"]).not.toContain(pw);
   });
 
-  it("仅允许字符：结果完全来自允许集", () => {
+  it("允许的特殊字符只限制符号池：字母/数字保持完整（100 次）", () => {
     const allowed = "~!^*_=:,;";
-    const opts = {
-      ...DEFAULT_GEN_OPTS,
-      length: 24,
-      upper: false,
-      lower: false,
-      digits: false,
-      symbols: true,
-      excludeChars: "",
-      allowedChars: allowed,
-    };
-    for (let i = 0; i < 50; i++) {
+    const allowedSet = new Set([...allowed]);
+    const opts = { ...DEFAULT_GEN_OPTS, length: 20, excludeChars: "", allowedSymbols: allowed };
+    for (let i = 0; i < 100; i++) {
       const pw = generatePassword(opts);
-      expect(pw.length).toBe(24);
-      for (const c of pw) expect(allowed.includes(c)).toBe(true);
-    }
-  });
-
-  it("仅允许字符与排除字符同时生效，并与字符类求交", () => {
-    const opts = {
-      ...DEFAULT_GEN_OPTS,
-      length: 16,
-      upper: false,
-      lower: true,
-      digits: true,
-      symbols: true,
-      excludeChars: "ae1",
-      allowedChars: "abcde0123",
-    };
-    for (let i = 0; i < 50; i++) {
-      const pw = generatePassword(opts);
+      expect(pw.length).toBe(20);
+      expect(/[A-Z]/.test(pw)).toBe(true);
+      expect(/[a-z]/.test(pw)).toBe(true);
+      expect(/[0-9]/.test(pw)).toBe(true);
       for (const c of pw) {
-        expect("bcd023".includes(c)).toBe(true);
+        // 特殊字符只来自允许集；字母/数字不受该集合限制
+        if (!/[A-Za-z0-9]/.test(c)) expect(allowedSet.has(c)).toBe(true);
       }
     }
   });
 
-  it("仅允许字符清空某类时自动跳过该类", () => {
-    const opts = { ...DEFAULT_GEN_OPTS, length: 20, excludeChars: "", allowedChars: "abcd" };
-    for (let i = 0; i < 30; i++) {
+  it("allowedSymbols 中的字母/数字不会限制对应字符类", () => {
+    const opts = { ...DEFAULT_GEN_OPTS, length: 64, excludeChars: "", allowedSymbols: "a1!" };
+    const seen = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      for (const c of generatePassword(opts)) seen.add(c);
+    }
+    // 大写、小写、数字仍取完整池，不会因为 allowedSymbols 只写了 a/1 而被收窄
+    expect([...seen].some((c) => /[A-Z]/.test(c))).toBe(true);
+    expect([...seen].some((c) => /[a-z]/.test(c) && c !== "a")).toBe(true);
+    expect([...seen].some((c) => /[0-9]/.test(c) && c !== "1")).toBe(true);
+    // 特殊字符只保留与默认池的交集 "!"
+    expect([...seen].some((c) => /[^A-Za-z0-9]/.test(c) && c !== "!")).toBe(false);
+  });
+
+  it("允许的特殊字符留空：与旧默认行为一致", () => {
+    const opts = { ...DEFAULT_GEN_OPTS, allowedSymbols: "" };
+    for (let i = 0; i < 50; i++) {
       const pw = generatePassword(opts);
-      expect(/^[a-d]{20}$/.test(pw)).toBe(true);
+      expect(pw.length).toBe(20);
+      const classes = new Set([...pw].map(charClass));
+      expect(classes.has("upper")).toBe(true);
+      expect(classes.has("lower")).toBe(true);
+      expect(classes.has("digit")).toBe(true);
+      expect(classes.has("symbol")).toBe(true);
+    }
+  });
+
+  it("允许的特殊字符为空白时按留空处理", () => {
+    const opts = { ...DEFAULT_GEN_OPTS, allowedSymbols: "   " };
+    for (let i = 0; i < 20; i++) {
+      const pw = generatePassword(opts);
+      expect(pw.length).toBe(20);
+      expect(new Set([...pw].map(charClass)).size).toBe(4);
+    }
+  });
+
+  it("排除字符在特殊字符交集之后仍然生效", () => {
+    const opts = {
+      ...DEFAULT_GEN_OPTS,
+      length: 24,
+      excludeChars: "~!",
+      allowedSymbols: "~!^*_=:,;",
+    };
+    for (let i = 0; i < 100; i++) {
+      const pw = generatePassword(opts);
+      expect(pw.includes("~")).toBe(false);
+      expect(pw.includes("!")).toBe(false);
+      for (const c of pw) {
+        if (!/[A-Za-z0-9]/.test(c)) expect("^*_=:,;".includes(c)).toBe(true);
+      }
+    }
+  });
+
+  it("特殊字符类被排除字符清空时给出明确错误", () => {
+    const opts = {
+      ...DEFAULT_GEN_OPTS,
+      excludeChars: "~!^*_=:,;",
+      allowedSymbols: "~!^*_=:,;",
+    };
+    expect(() => generatePassword(opts)).toThrow(/特殊字符类已被排除字符清空/);
+  });
+
+  it("允许的特殊字符与默认池无交集且启用特殊字符时抛错", () => {
+    const opts = { ...DEFAULT_GEN_OPTS, excludeChars: "", allowedSymbols: "abc123" };
+    expect(() => generatePassword(opts)).toThrow(/没有交集/);
+  });
+
+  it("未勾选特殊字符时，无交集的 allowedSymbols 不影响生成", () => {
+    const opts = { ...DEFAULT_GEN_OPTS, symbols: false, excludeChars: "", allowedSymbols: "abc123" };
+    for (let i = 0; i < 50; i++) {
+      const pw = generatePassword(opts);
+      expect(pw.length).toBe(20);
+      expect(/[A-Z]/.test(pw)).toBe(true);
+      expect(/[a-z]/.test(pw)).toBe(true);
+      expect(/[0-9]/.test(pw)).toBe(true);
+      expect(/[^A-Za-z0-9]/.test(pw)).toBe(false);
     }
   });
 

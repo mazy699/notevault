@@ -10,13 +10,15 @@ export interface PwGenOpts {
   lower: boolean;
   digits: boolean;
   symbols: boolean;
-  /** 排除字符集（逐字符从候选池剔除） */
+  /** 排除字符集（逐字符从候选池剔除，优先级最高） */
   excludeChars: string;
   /**
-   * 可选：仅允许使用的字符集（与各字符类求交，再剔除排除字符）。
-   * 留空/未提供 = 不限制，保持原有行为。
+   * 可选：允许的特殊字符集。仅作用于特殊字符池（SYMBOLS）：
+   * 特殊字符池 = 默认特殊字符 ∩ allowedSymbols − excludeChars。
+   * 留空/未提供 = 使用完整的默认特殊字符池。
+   * 不影响 A-Z / a-z / 0-9 三类池（它们只受各自复选框与 excludeChars 影响）。
    */
-  allowedChars?: string;
+  allowedSymbols?: string;
 }
 
 export const DEFAULT_EXCLUDE_CHARS = "O0oIl1|`'\"";
@@ -63,24 +65,39 @@ function shuffle(chars: string[]): string[] {
   return chars;
 }
 
-/** 按规则构建候选池：先与「仅允许字符」求交，再剔除排除字符；null 表示该类为空 */
+/** 按规则构建候选池：字母/数字只剔除排除字符；特殊字符额外与 allowedSymbols 求交 */
 function buildPools(opts: PwGenOpts): { pools: string[]; all: string } {
   const ex = new Set(opts.excludeChars.split(""));
-  const allowed = opts.allowedChars ? new Set(opts.allowedChars.split("")) : null;
-  const mk = (base: string): string | null => {
-    const kept = [...base].filter((c) => !ex.has(c) && (!allowed || allowed.has(c))).join("");
-    return kept.length > 0 ? kept : null;
-  };
+  const mk = (base: string): string => [...base].filter((c) => !ex.has(c)).join("");
   const pools: string[] = [];
   const add = (enabled: boolean, base: string) => {
     if (!enabled) return;
     const kept = mk(base);
     if (kept) pools.push(kept);
   };
+
+  // 字母 / 数字池保持完整，仅剔除排除字符
   add(opts.upper, UPPER);
   add(opts.lower, LOWER);
   add(opts.digits, DIGITS);
-  add(opts.symbols, SYMBOLS);
+
+  if (opts.symbols) {
+    const allowedRaw = (opts.allowedSymbols ?? "").trim();
+    const allowed = allowedRaw ? new Set(allowedRaw.split("")) : null;
+    // 留空 = 完整默认特殊字符池；否则先与默认池求交
+    const symbolBase = allowed ? [...SYMBOLS].filter((c) => allowed.has(c)).join("") : SYMBOLS;
+    if (allowed && symbolBase.length === 0) {
+      throw new Error(
+        "「允许的特殊字符」与默认特殊字符集没有交集：请检查输入，或取消勾选「特殊字符」"
+      );
+    }
+    const kept = mk(symbolBase);
+    if (kept.length === 0) {
+      throw new Error("特殊字符类已被排除字符清空：请调整排除字符，或取消勾选「特殊字符」");
+    }
+    pools.push(kept);
+  }
+
   return { pools, all: pools.join("") };
 }
 
@@ -92,7 +109,7 @@ function buildPools(opts: PwGenOpts): { pools: string[]; all: string } {
 export function generatePassword(opts: PwGenOpts, excludePasswords: string[] = []): string {
   const { pools, all } = buildPools(opts);
   if (pools.length === 0 || all.length === 0) {
-    throw new Error("候选字符集为空：请至少启用一个字符类，并检查排除/仅允许字符设置");
+    throw new Error("候选字符集为空：请至少启用一个字符类，并检查排除/允许的特殊字符设置");
   }
   const length = Math.max(4, Math.min(128, Math.round(opts.length)));
   const excluded = new Set(excludePasswords.filter(Boolean));

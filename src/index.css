@@ -2611,6 +2611,7 @@ html.dark .html-frame {
 }
 .pwgen-strength { flex: none; font-size: 12.5px; font-weight: 600; }
 .pwgen-hint { font-size: 11.5px; color: var(--text-faint); }
+.pwgen-error { color: var(--err); }
 .pwgen-recent {
   display: flex;
   align-items: center;

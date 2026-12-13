@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { useTabs } from "../../stores/tabs";
 import { useVault } from "../../stores/vault";
 import { api } from "../../api/client";
@@ -11,6 +11,7 @@ import { ViewerErrorBoundary } from "./ViewerErrorBoundary";
 import { ViewerFallback } from "./ViewerFallback";
 import { useUi } from "../../stores/ui";
 import { useResumeRecovery } from "../../hooks/useResumeRecovery";
+import { useScrollRestore } from "../../hooks/useScrollRestore";
 import type { ResumeAction } from "../../lib/resume";
 
 /**
@@ -27,6 +28,7 @@ export function Viewer() {
   // 恢复/重试时递增：remountNonce 重建渲染主体（重试懒加载/空白），frameNonce 重建 HTML iframe
   const [remountNonce, setRemountNonce] = useState(0);
   const [frameNonce, setFrameNonce] = useState(0);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const retryActive = useCallback(() => {
     if (active) void useTabs.getState().loadContent(active, { force: true });
@@ -42,9 +44,14 @@ export function Viewer() {
   useResumeRecovery(onRecover);
 
   const tab = tabs.find((t) => t.path === active);
+  const fc = tab ? content[tab.path] : undefined;
+  // 内容标识：切换标签 / 刷新替换内容 / 切换渲染模式 / 重试重挂载后重新恢复位置
+  const scrollKey = tab
+    ? `${tab.viewMode}|${fc?.mtimeMs ?? 0}|${fc?.size ?? 0}|${fc?.content.length ?? -1}|${remountNonce}`
+    : "none";
+  useScrollRestore(contentRef, tab?.path ?? null, scrollKey);
   if (!tab) return <Welcome />;
 
-  const fc = content[tab.path];
   const isLoading = loading[tab.path];
   const isMd = tab.kind === "markdown";
 
@@ -115,7 +122,7 @@ export function Viewer() {
     <div className="content-outer">
       <FileBar />
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
-        <div className="content" data-path={tab.path}>
+        <div className="content" data-path={tab.path} ref={contentRef}>
           {fc && errors[tab.path] ? (
             <div className="refresh-error" role="status">
               <span>刷新失败，正在显示上次加载的内容：{errors[tab.path]}</span>

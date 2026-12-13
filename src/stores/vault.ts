@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { FileNode, VaultInfo } from "../../shared/types";
 import { api } from "../api/client";
+import { clearAllScrollPositions } from "../lib/scrollRestore";
 import { useTabs } from "./tabs";
 
 interface VaultState {
@@ -48,6 +49,7 @@ export const useVault = create<VaultState>((set, get) => ({
       const history = await api.vaultList();
       // 切换笔记库：清空旧库的标签与内容缓存，避免展示同名旧文件
       useTabs.setState({ tabs: [], active: null, content: {}, loading: {}, recents: [] });
+      clearAllScrollPositions();
       set({ info, vaultHistory: history, expanded: {} });
       await get().refreshTree();
     } catch (e) {
@@ -60,6 +62,7 @@ export const useVault = create<VaultState>((set, get) => ({
       const info = await api.vaultPick();
       if (info) {
         useTabs.setState({ tabs: [], active: null, content: {}, loading: {}, recents: [] });
+        clearAllScrollPositions();
         set({ info });
         await get().refreshTree();
       }

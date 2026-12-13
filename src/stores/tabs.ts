@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { FileContent, FileKind } from "../../shared/types";
 import { isTextKind } from "../../shared/types";
 import { api } from "../api/client";
+import { clearScrollPosition, clearScrollPositionsExcept } from "../lib/scrollRestore";
 
 export type ViewMode = "render" | "source";
 
@@ -103,6 +104,8 @@ export const useTabs = create<TabsState>((set, get) => ({
     delete content[path];
     const errors = { ...s.errors };
     delete errors[path];
+    // 关闭标签即丢弃阅读位置（Issue #45），重新打开时从顶部开始
+    clearScrollPosition(path);
     set({ tabs, active, content, errors });
   },
 
@@ -111,6 +114,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     const tabs = s.tabs.filter((t) => t.path === path);
     const content: Record<string, FileContent> = {};
     for (const t of tabs) if (s.content[t.path]) content[t.path] = s.content[t.path];
+    clearScrollPositionsExcept(tabs.map((t) => t.path));
     set({ tabs, active: path, content, errors: {} });
   },
 

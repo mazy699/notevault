@@ -818,9 +818,9 @@ function RowDiffView({
       {truncated && (
         <div className="diff-error">差异超过 20000 行，仅渲染前 20000 行。完整内容请改用专业 diff 工具。</div>
       )}
-      <div className="diff-table">
+      <div className={`diff-table ${viewKind}`}>
         {viewKind === "side" && (
-          <div className="diff-row" style={{ position: "sticky", top: 0, zIndex: 3 }}>
+          <div className="diff-row diff-head">
             <div className="cell" style={{ background: "var(--bg-panel)", borderBottom: "1px solid var(--border)" }}>
               <span className="txt" style={{ fontFamily: "var(--font-ui)", color: "var(--text-secondary)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", fontSize: 12 }}>
                 旧 · {result.oldLabel}

@@ -1915,6 +1915,29 @@ html.dark .html-frame {
   font-size: 12.5px;
   line-height: 1.5;
 }
+/* 并排模式：两侧共享网格列，列宽取各自最长行；短内容时均分剩余宽度。
+   行用 display:contents，单元格成为网格项，长行不会溢出到对侧单元格。 */
+.diff-table.side {
+  display: grid;
+  grid-template-columns: minmax(420px, auto) minmax(420px, auto);
+}
+.diff-table.side > .diff-row {
+  display: contents;
+}
+.diff-table.side > .diff-row > .cell {
+  width: auto;
+  min-width: 0;
+}
+/* 行盒不参与布局后，表头吸顶由单元格承担 */
+.diff-table.side > .diff-head > .cell {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+/* 折叠条横跨两列 */
+.diff-table.side > .diff-fold-bar {
+  grid-column: 1 / -1;
+}
 .diff-row {
   display: flex;
 }
@@ -2084,6 +2107,9 @@ html.dark .html-frame {
   display: flex;
   white-space: pre;
   height: 20px;
+  /* 行宽跟随内容，背层才能随 textarea 横向滚动；短行至少铺满面板 */
+  width: max-content;
+  min-width: 100%;
 }
 .tpane .tln {
   flex: none;
@@ -2113,15 +2139,7 @@ html.dark .html-frame {
 .tpane .tline.t-mod {
   background: color-mix(in srgb, var(--warn) 20%, var(--bg));
 }
-.tpane .tline.t-del .ttxt {
-  color: color-mix(in srgb, var(--err) 70%, var(--text));
-}
-.tpane .tline.t-add .ttxt {
-  color: color-mix(in srgb, var(--ok) 70%, var(--text));
-}
-.tpane .tline.t-mod .ttxt {
-  color: color-mix(in srgb, var(--warn) 60%, var(--text));
-}
+/* 文字统一由 textarea 层显示，背层保持透明，避免横向滚动时文字重影 */
 .tpane .ttxt .tseg-del {
   background: color-mix(in srgb, var(--err) 42%, var(--bg));
   border-radius: 2px;

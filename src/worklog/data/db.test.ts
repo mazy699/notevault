@@ -38,11 +38,11 @@ describe("存储层", () => {
     expect(getTask(s2.db, t.id)!.title).toBe("持久化测试");
   });
 
-  it("首次使用导入内置节假日（2024-2026）", async () => {
+  it("首次使用导入内置节假日（2024-2027）", async () => {
     const db = await freshDb();
     expect(holidayYears(db)).toEqual([]);
     seedBuiltinHolidays(db);
     const years = holidayYears(db);
-    expect(years).toEqual([2024, 2025, 2026]);
+    expect(years).toEqual([2024, 2025, 2026, 2027]);
   });
 });

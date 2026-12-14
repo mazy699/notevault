@@ -1,6 +1,6 @@
 import { inTxn, q, run, type Database } from "./db";
 import { isDateStr } from "./dates";
-import { HOLIDAY_CN_2024, HOLIDAY_CN_2025, HOLIDAY_CN_2026 } from "./holiday-data";
+import { HOLIDAY_CN_2024, HOLIDAY_CN_2025, HOLIDAY_CN_2026, HOLIDAY_CN_2027 } from "./holiday-data";
 import type { ImportReport } from "../types";
 
 /** 兼容两种格式：自有格式 {year, days:[{date,name,isWorkday}]} 与 holiday-cn 格式 {year, days:[{date,name,isOffDay}]} */
@@ -48,10 +48,13 @@ export function holidayYears(db: Database): number[] {
   );
 }
 
-const BUILTIN = [HOLIDAY_CN_2024, HOLIDAY_CN_2025, HOLIDAY_CN_2026];
+const BUILTIN = [HOLIDAY_CN_2024, HOLIDAY_CN_2025, HOLIDAY_CN_2026, HOLIDAY_CN_2027];
 
-/** 首次启动且库内无节假日数据时，导入内置数据 */
+/** 首次启动导入全部内置数据；后续只追加晚于库内最新年份的数据 */
 export function seedBuiltinHolidays(db: Database): void {
-  if (holidayYears(db).length > 0) return;
-  for (const json of BUILTIN) importHolidays(db, json);
+  const years = holidayYears(db);
+  const latestYear = years[years.length - 1] ?? 0;
+  for (const json of BUILTIN) {
+    if (parseHolidayJson(json).year > latestYear) importHolidays(db, json);
+  }
 }

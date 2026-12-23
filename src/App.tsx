@@ -7,6 +7,7 @@ import { TabBar } from "./components/viewer/TabBar";
 import { Viewer } from "./components/viewer/Viewer";
 import { QuickOpen } from "./components/search/QuickOpen";
 import { FileCopyMenu } from "./components/common/FileCopyMenu";
+import { PersistentReadPane } from "./components/layout/PersistentReadPane";
 import { usePwAutoLock } from "./hooks/usePwAutoLock";
 import { workbenchFromEvent } from "./lib/shortcuts";
 import { useVault } from "./stores/vault";
@@ -181,18 +182,17 @@ export default function App() {
     <div className="app">
       <div className="app-body">
         <ActivityBar />
-        {workbench === "read" ? (
-          <div className="read-col">
-            <TopBar />
-            <div className="app-main">
-              <Sidebar />
-              <div className="content-col">
-                <TabBar />
-                <Viewer />
-              </div>
+        <PersistentReadPane active={workbench === "read"}>
+          <TopBar />
+          <div className="app-main">
+            <Sidebar />
+            <div className="content-col">
+              <TabBar />
+              <Viewer />
             </div>
           </div>
-        ) : workbench === "pw" ? (
+        </PersistentReadPane>
+        {workbench === "pw" ? (
           <Suspense
             fallback={
               <div className="content-col">
@@ -240,7 +240,7 @@ export default function App() {
           >
             <SettingsWorkbench />
           </Suspense>
-        ) : (
+        ) : workbench === "diff" ? (
           <Suspense
             fallback={
               <div className="content-col">
@@ -252,7 +252,7 @@ export default function App() {
           >
             <DiffWorkbench />
           </Suspense>
-        )}
+        ) : null}
       </div>
       <StatusBar />
       <QuickOpen />

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PersistentReadPane } from "../components/layout/PersistentReadPane";
 
 describe("PersistentReadPane", () => {
-  it("keeps the HTML iframe inside the hidden pane while another workbench is active", () => {
+  it("keeps the HTML iframe mounted but inactive while another workbench is active", () => {
     const markup = renderToStaticMarkup(
       createElement(PersistentReadPane, {
         active: false,
@@ -12,8 +12,10 @@ describe("PersistentReadPane", () => {
       })
     );
 
-    expect(markup).toContain('class="read-col"');
-    expect(markup).toContain('hidden=""');
+    expect(markup).toContain('class="read-col read-col-inactive"');
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).toContain('inert=""');
+    expect(markup).not.toContain('hidden=""');
     expect(markup).toContain('title="long HTML document"');
   });
 
@@ -25,6 +27,9 @@ describe("PersistentReadPane", () => {
       })
     );
 
+    expect(markup).toContain('class="read-col"');
+    expect(markup).toContain('aria-hidden="false"');
+    expect(markup).not.toContain('inert=""');
     expect(markup).not.toContain('hidden=""');
     expect(markup).toContain(">reader</div>");
   });

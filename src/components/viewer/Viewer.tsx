@@ -109,7 +109,7 @@ export function Viewer() {
       </Suspense>
     );
   } else if (tab.kind === "html") {
-    body = <HtmlView path={tab.path} reloadToken={frameNonce} />;
+    body = <HtmlView path={tab.path} theme={dark ? "dark" : "light"} reloadToken={frameNonce} />;
   } else if (tab.kind === "code") {
     body = <SourceView content={fc.content} kind="code" path={tab.path} />;
   } else {

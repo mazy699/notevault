@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { Code2 } from "lucide-react";
 import { fileUrl } from "../../api/client";
 import { openPreviewHref } from "../../lib/links";
+import { PREVIEW_LINK_MESSAGE, PREVIEW_THEME_MESSAGE, type PreviewTheme } from "../../../shared/previewTheme";
 import { ViewerFallback } from "./ViewerFallback";
 
 /** iframe 注入脚本与宿主约定的消息标记（web/server.ts 与 vault_proto.rs 使用同一字符串） */
-const PREVIEW_MSG = "notevault-preview-link";
 /** iframe 迟迟没有 load 事件时显示可点击的回退卡片（本地文件通常 <1s） */
 const FRAME_LOAD_TIMEOUT_MS = 20_000;
 
@@ -16,7 +16,15 @@ const FRAME_LOAD_TIMEOUT_MS = 20_000;
  * 库内链接 → 应用内新标签；外链 → 系统浏览器/新浏览器标签；#锚点保持页内滚动。
  * sandbox 不授予 allow-top-navigation，避免把整个应用导航走。
  */
-export function HtmlView({ path, reloadToken = 0 }: { path: string; reloadToken?: number }) {
+export function HtmlView({
+  path,
+  theme,
+  reloadToken = 0,
+}: {
+  path: string;
+  theme: PreviewTheme;
+  reloadToken?: number;
+}) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [manualRetry, setManualRetry] = useState(0);
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
@@ -35,13 +43,18 @@ export function HtmlView({ path, reloadToken = 0 }: { path: string; reloadToken?
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow) return;
       const data = e.data as { __nv?: unknown; href?: unknown } | null;
-      if (!data || data.__nv !== PREVIEW_MSG || typeof data.href !== "string") return;
+      if (!data || data.__nv !== PREVIEW_LINK_MESSAGE || typeof data.href !== "string") return;
       if (data.href.length > 4096) return;
       openPreviewHref(data.href, path);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [path]);
+
+  useEffect(() => {
+    if (status !== "loaded") return;
+    frameRef.current?.contentWindow?.postMessage({ __nv: PREVIEW_THEME_MESSAGE, theme }, "*");
+  }, [status, theme]);
 
   return (
     <div className="html-view">

@@ -108,7 +108,7 @@ export function SourceView({ content, kind, path }: { content: string; kind: str
           <CopyButton text={content} />
         </div>
         <pre>
-          <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
+          <code className={`hljs${lang === "plaintext" ? " plain-text" : ""}`} dangerouslySetInnerHTML={{ __html: html }} />
         </pre>
       </div>
     </div>

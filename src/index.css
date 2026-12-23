@@ -1412,6 +1412,11 @@ html.dark .html-frame {
 }
 .source-view .code-block pre {
   max-height: none;
+  color: var(--text);
+}
+.source-view .code-block pre code.hljs.plain-text {
+  color: var(--text) !important;
+  -webkit-text-fill-color: var(--text);
 }
 
 /* ---------------- 空状态 / 欢迎页 ---------------- */

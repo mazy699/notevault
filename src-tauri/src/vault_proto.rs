@@ -68,11 +68,45 @@ fn text_response(status: u16, body: &'static str) -> tauri::http::Response<Cow<'
 /// 与 Web 宿主 web/server.ts 的 PREVIEW_SCRIPT 保持一致（消息标记相同）。
 const PREVIEW_SCRIPT: &str = r##"<script>(function(){var TAG="notevault-preview-link";var MODE="desktop";function isExt(h){return /^(https?:|mailto:|\/\/)/i.test(h)}function anchor(t){while(t&&t.nodeName!=="A")t=t.parentElement;return t}function go(e){var a=anchor(e.target);if(!a)return;var h=a.getAttribute("href");if(!h||h.charAt(0)==="#")return;e.preventDefault();if(MODE==="web"&&isExt(h)){try{window.open(h,"_blank","noopener,noreferrer")}catch(_){}}else{try{window.parent.postMessage({__nv:TAG,href:h},"*")}catch(_){}}}document.addEventListener("click",function(e){if(e.defaultPrevented||e.button!==0)return;go(e)},true);document.addEventListener("auxclick",function(e){if(e.button!==1)return;go(e)},true)})();</script>"##;
 
+const PREVIEW_THEME_SCRIPT: &str = r##"<script>(function(){
+var TAG="notevault-preview-theme";
+var CSS=`:root[data-notevault-theme="dark"]{color-scheme:dark!important;color:#d7dadd!important;background-color:#1e1f22!important}
+:root[data-notevault-theme="dark"] body{color:#d7dadd!important;background-color:#1e1f22!important}
+:root[data-notevault-theme="dark"] .nv-preview-theme-surface{background-color:#232428!important}
+:root[data-notevault-theme="dark"] .nv-preview-theme-foreground{color:#d7dadd!important}
+:root[data-notevault-theme="dark"] a.nv-preview-theme-foreground{color:#a99aff!important}
+:root[data-notevault-theme="light"]{color-scheme:light!important;color:#24292f!important;background-color:#fff!important}
+:root[data-notevault-theme="light"] body{color:#24292f!important;background-color:#fff!important}
+:root[data-notevault-theme="light"] .nv-preview-theme-surface{background-color:#f7f8fa!important}
+:root[data-notevault-theme="light"] .nv-preview-theme-foreground{color:#24292f!important}
+:root[data-notevault-theme="light"] a.nv-preview-theme-foreground{color:#5a48c2!important}`;
+var active=null,observer=null;
+function color(s){var m=s.match(/^rgba?\(([^)]+)\)$/i);if(!m)return null;var p=m[1].split(/[,/\s]+/).filter(Boolean).map(Number);if(p.length<3||p.slice(0,3).some(function(n){return !isFinite(n)}))return null;return{r:p[0],g:p[1],b:p[2],a:p.length>3&&isFinite(p[3])?p[3]:1}}
+function lum(c){function f(n){n/=255;return n<=.04045?n/12.92:Math.pow((n+.055)/1.055,2.4)}return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b)}
+function ratio(a,b){var x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+function skip(e){return /^(IMG|VIDEO|CANVAS|SVG|IFRAME|PICTURE|SOURCE)$/.test(e.tagName)||!!e.closest("svg")}
+function bgFor(e,fallback){for(var n=e;n&&n.nodeType===1;n=n.parentElement){var c=color(getComputedStyle(n).backgroundColor);if(c&&c.a>=.95)return c}return fallback}
+function apply(theme){
+ if(theme!=="dark"&&theme!=="light")return;active=theme;
+ var root=document.documentElement;root.setAttribute("data-notevault-theme",theme);root.style.colorScheme=theme;
+ var style=document.getElementById("notevault-theme-style");if(!style){style=document.createElement("style");style.id="notevault-theme-style";style.textContent=CSS;(document.head||root).appendChild(style)}
+ var nodes=document.body?document.body.querySelectorAll("*"):[];
+ for(var i=0;i<nodes.length;i++)nodes[i].classList.remove("nv-preview-theme-surface","nv-preview-theme-foreground");
+ var fallback=theme==="dark"?{r:30,g:31,b:34,a:1}:{r:255,g:255,b:255,a:1};
+ for(var j=0;j<nodes.length;j++){var e=nodes[j];if(skip(e))continue;var b=color(getComputedStyle(e).backgroundColor);if(b&&b.a>=.95&&(theme==="dark"?lum(b)>.88:lum(b)<.08))e.classList.add("nv-preview-theme-surface")}
+ for(var k=0;k<nodes.length;k++){var e2=nodes[k];if(skip(e2))continue;var f=color(getComputedStyle(e2).color);if(f&&ratio(f,bgFor(e2,fallback))<4.5)e2.classList.add("nv-preview-theme-foreground")}
+ if(!observer&&document.body&&window.MutationObserver){observer=new MutationObserver(function(){if(active)apply(active)});observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["style"]})}
+}
+window.addEventListener("message",function(e){if(e.source!==window.parent)return;var d=e.data;if(d&&d.__nv===TAG)apply(d.theme)});
+document.addEventListener("DOMContentLoaded",function(){if(active)apply(active)});
+})();</script>"##;
+
 fn inject_preview_script(html: &str) -> String {
+    let scripts = format!("{}{}", PREVIEW_SCRIPT, PREVIEW_THEME_SCRIPT);
     let lower = html.to_ascii_lowercase();
     match lower.rfind("</body>") {
-        Some(idx) => format!("{}{}{}", &html[..idx], PREVIEW_SCRIPT, &html[idx..]),
-        None => format!("{}{}", html, PREVIEW_SCRIPT),
+        Some(idx) => format!("{}{}{}", &html[..idx], scripts, &html[idx..]),
+        None => format!("{}{}", html, scripts),
     }
 }
 

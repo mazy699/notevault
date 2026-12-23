@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FolderTree, Search, History, X, Files } from "lucide-react";
+import { FolderTree, Search, History, X, Files, LocateFixed, ChevronsDown, ChevronsUp } from "lucide-react";
 import type { FileNode, SearchHit, SearchMatch, SearchResult } from "../../../shared/types";
 import type { SidebarTab } from "../../stores/ui";
 import { useUi } from "../../stores/ui";
@@ -12,26 +12,71 @@ import { openFileCopyMenu } from "../common/FileCopyMenu";
 import { splitByQuery, joinAbsPath } from "../../lib/format";
 import { locateTextInContent } from "../../lib/locate";
 import { findInTree } from "../../lib/links";
+import { findFileNode } from "../../lib/fileTree";
 
 function FilesPage() {
   const [filter, setFilter] = useState("");
-  const { tree, treeLoading, treeError } = useVault();
+  const [locateRequest, setLocateRequest] = useState(0);
+  const tree = useVault((s) => s.tree);
+  const treeLoading = useVault((s) => s.treeLoading);
+  const treeError = useVault((s) => s.treeError);
+  const expandAll = useVault((s) => s.expandAll);
+  const collapseAll = useVault((s) => s.collapseAll);
+  const expandPath = useVault((s) => s.expandPath);
+  const active = useTabs((s) => s.active);
+  const canLocate = useMemo(() => !!active && !!findFileNode(tree, active), [active, tree]);
   return (
     <>
-      <div className="tree-filter">
-        <Search size={14} className="filter-icon" />
-        <input
-          type="text"
-          placeholder="过滤文件名…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          spellCheck={false}
-        />
-        {filter && (
-          <button className="icon-btn clear-btn" style={{ height: 24, minWidth: 24 }} onClick={() => setFilter("")}>
-            <X size={13} />
+      <div className="tree-controls">
+        <div className="tree-filter">
+          <Search size={14} className="filter-icon" />
+          <input
+            type="text"
+            placeholder="过滤文件名…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            spellCheck={false}
+          />
+          {filter && (
+            <button className="icon-btn clear-btn" style={{ height: 24, minWidth: 24 }} onClick={() => setFilter("")}>
+              <X size={13} />
+            </button>
+          )}
+        </div>
+        <div className="tree-actions">
+          <button
+            className="icon-btn tree-action"
+            title="定位当前文件"
+            aria-label="定位当前文件"
+            disabled={!canLocate}
+            onClick={() => {
+              if (!active || !canLocate) return;
+              setFilter("");
+              expandPath(active);
+              setLocateRequest((request) => request + 1);
+            }}
+          >
+            <LocateFixed size={15} />
           </button>
-        )}
+          <button
+            className="icon-btn tree-action"
+            title="展开全部文件夹"
+            aria-label="展开全部文件夹"
+            disabled={!tree}
+            onClick={expandAll}
+          >
+            <ChevronsDown size={15} />
+          </button>
+          <button
+            className="icon-btn tree-action"
+            title="收起全部文件夹"
+            aria-label="收起全部文件夹"
+            disabled={!tree}
+            onClick={collapseAll}
+          >
+            <ChevronsUp size={15} />
+          </button>
+        </div>
       </div>
       <div className="tree-scroll">
         {treeError && <div className="error-box" style={{ margin: 10 }}>{treeError}</div>}
@@ -40,7 +85,9 @@ function FilesPage() {
             <span className="spinner" /> 正在读取目录树…
           </div>
         )}
-        {tree && !treeLoading && <FileTree filter={filter} />}
+        {tree && !treeLoading && (
+          <FileTree filter={filter} locatePath={active} locateRequest={locateRequest} />
+        )}
       </div>
     </>
   );

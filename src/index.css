@@ -416,6 +416,17 @@ body {
   margin: 8px;
   position: relative;
 }
+.tree-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px;
+}
+.tree-controls .tree-filter {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
 .tree-filter input {
   width: 100%;
   box-sizing: border-box;
@@ -443,6 +454,16 @@ body {
   position: absolute;
   right: 3px;
   top: 3px;
+}
+.tree-actions {
+  display: flex;
+  flex: none;
+  gap: 1px;
+}
+.tree-action {
+  height: 30px;
+  min-width: 26px;
+  padding: 0 5px;
 }
 
 .tree-scroll {

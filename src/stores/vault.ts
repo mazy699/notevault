@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { FileNode, VaultInfo } from "../../shared/types";
 import { api } from "../api/client";
 import { clearAllScrollPositions } from "../lib/scrollRestore";
+import { ancestorDirectoryPaths, collectDirectoryPaths } from "../lib/fileTree";
 import { useTabs } from "./tabs";
 
 interface VaultState {
@@ -17,6 +18,8 @@ interface VaultState {
   pickVault: () => Promise<void>;
   refreshTree: () => Promise<void>;
   toggleDir: (path: string) => void;
+  expandAll: () => void;
+  collapseAll: () => void;
   /** 打开文件时展开其所有祖先目录 */
   expandPath: (path: string) => void;
 }
@@ -85,13 +88,18 @@ export const useVault = create<VaultState>((set, get) => ({
   toggleDir: (path) =>
     set((s) => ({ expanded: { ...s.expanded, [path]: !s.expanded[path] } })),
 
+  expandAll: () =>
+    set((s) => ({
+      expanded: Object.fromEntries(collectDirectoryPaths(s.tree).map((path) => [path, true])),
+    })),
+
+  collapseAll: () => set({ expanded: {} }),
+
   expandPath: (path) =>
     set((s) => {
-      const parts = path.split("/");
       const next = { ...s.expanded };
-      for (let i = 1; i < parts.length; i++) {
-        next[parts.slice(0, i).join("/")] = true;
-      }
+      if (s.tree?.dir) next[s.tree.path] = true;
+      for (const dirPath of ancestorDirectoryPaths(path)) next[dirPath] = true;
       return { expanded: next };
     }),
 }));

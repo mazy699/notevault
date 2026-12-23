@@ -16,6 +16,7 @@ import {
   resolveRootRelative,
   safeDecode,
 } from "../../lib/links";
+import { MarkdownTable } from "./MarkdownTable";
 /** Mermaid 块懒加载：仅文档中确实含 mermaid 时才拉取 mermaid 内核（~700KB） */
 const MermaidBlock = lazy(() => import("./MermaidBlock").then((m) => ({ default: m.MermaidBlock })));
 import { CopyButton } from "./FileBar";
@@ -227,6 +228,7 @@ export const MarkdownView = memo(function MarkdownView({ content, filePath, dark
               </div>
             );
           },
+          table: ({ node: _node, ...props }) => <MarkdownTable {...props} />,
         }}
       >
         {content}

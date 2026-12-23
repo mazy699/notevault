@@ -150,6 +150,9 @@ body {
   min-width: 0;
   min-height: 0;
 }
+.read-col[hidden] {
+  display: none;
+}
 .app-main {
   flex: 1;
   display: flex;
